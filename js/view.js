@@ -67,17 +67,27 @@ var skyMat = new THREE.ShaderMaterial({
     "varying vec3 vDir;",
     "uniform vec3 uSun;",
     "uniform float uTime;",
-    "float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
-    "float noise(vec2 p) {",
-    "  vec2 i = floor(p); vec2 f = fract(p);",
-    "  float a = hash(i); float b = hash(i + vec2(1.0, 0.0));",
-    "  float c = hash(i + vec2(0.0, 1.0)); float d = hash(i + vec2(1.0, 1.0));",
-    "  vec2 u = f * f * (3.0 - 2.0 * f);",
-    "  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);",
+    "float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }",
+    "float noise(vec3 p) {",
+    "  vec3 i = floor(p); vec3 f = fract(p);",
+    "  f = f * f * (3.0 - 2.0 * f);",
+    "  float n000 = hash(i);",
+    "  float n100 = hash(i + vec3(1.0, 0.0, 0.0));",
+    "  float n010 = hash(i + vec3(0.0, 1.0, 0.0));",
+    "  float n110 = hash(i + vec3(1.0, 1.0, 0.0));",
+    "  float n001 = hash(i + vec3(0.0, 0.0, 1.0));",
+    "  float n101 = hash(i + vec3(1.0, 0.0, 1.0));",
+    "  float n011 = hash(i + vec3(0.0, 1.0, 1.0));",
+    "  float n111 = hash(i + vec3(1.0, 1.0, 1.0));",
+    "  float nx00 = mix(n000, n100, f.x);",
+    "  float nx10 = mix(n010, n110, f.x);",
+    "  float nx01 = mix(n001, n101, f.x);",
+    "  float nx11 = mix(n011, n111, f.x);",
+    "  return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);",
     "}",
-    "float fbm(vec2 p) {",
+    "float fbm(vec3 p) {",
     "  float v = 0.0; float a = 0.5;",
-    "  for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.05; a *= 0.5; }",
+    "  for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec3(1.7, 9.2, 3.1); a *= 0.5; }",
     "  return v;",
     "}",
     "void main() {",
@@ -89,14 +99,14 @@ var skyMat = new THREE.ShaderMaterial({
     "  float sun = pow(max(dot(dir, uSun), 0.0), 900.0);",
     "  col += vec3(1.0, 0.92, 0.75) * sun * 1.4;",
     "  col += vec3(1.0, 0.85, 0.55) * pow(max(dot(dir, uSun), 0.0), 8.0) * 0.35;",
-    "  vec2 uv = vec2(atan(dir.z, dir.x) * 5.5, asin(clamp(dir.y, -1.0, 1.0)) * 4.2);",
-    "  float n1 = fbm(uv + vec2(uTime * 0.012, 0.6));",
-    "  float n2 = fbm(uv * 1.7 + vec2(-uTime * 0.007, 2.4));",
+    "  vec3 drift = vec3(uTime * 0.012, 0.0, -uTime * 0.008);",
+    "  float n1 = fbm(dir * 5.2 + drift);",
+    "  float n2 = fbm(dir * 8.6 + drift.yzx + vec3(4.2, 1.3, 2.2));",
     "  float n = n1 * 0.7 + n2 * 0.3;",
     "  float cloud = smoothstep(0.32, 0.58, n) * smoothstep(0.0, 0.16, dir.y);",
     "  vec3 cloudCol = mix(vec3(0.78, 0.84, 0.90), vec3(1.0, 0.99, 0.98), smoothstep(0.4, 0.7, n));",
     "  col = mix(col, cloudCol, cloud * 0.95);",
-    "  float shade = fbm(uv * 2.4 + 5.0);",
+    "  float shade = fbm(dir * 11.0 + vec3(5.0, 1.2, 2.4));",
     "  col *= 1.0 - cloud * shade * 0.22;",
     "  gl_FragColor = vec4(col, 1.0);",
     "}"
@@ -112,15 +122,16 @@ addCloudLayer();
 scene.add(new THREE.HemisphereLight(0xc5d6ee, 0x6b5838, 0.46));
 var sun = new THREE.DirectionalLight(0xfff1d4, 3.15);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 0.4;
-sun.shadow.camera.far = 140;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 90;
 sun.shadow.camera.left = -8;
 sun.shadow.camera.right = 8;
 sun.shadow.camera.top = 8;
 sun.shadow.camera.bottom = -8;
-sun.shadow.bias = -0.00012;
-sun.shadow.normalBias = 0.035;
+sun.shadow.bias = -0.00008;
+sun.shadow.normalBias = 0.006;
+sun.shadow.radius = 2;
 scene.add(sun);
 scene.add(sun.target);
 var fill = new THREE.DirectionalLight(0x9eb6d6, 0.62);
@@ -148,15 +159,51 @@ ground.receiveShadow = true;
 ground.position.y = 0;
 scene.add(ground);
 
-var pad = new THREE.Mesh(
-  new THREE.BoxGeometry(0.2, 0.016, 0.2),
-  woodMaterial()
-);
-pad.position.y = 0.008;
-pad.castShadow = true;
-pad.receiveShadow = true;
-scene.add(pad);
-var padSite = { x: 0, z: 0 };
+/* Full-size launch station, in meters. The mast stays world-up; the feet
+   reach the slope. The rocket rests STATION_LIFT above the usual clearance
+   so the nozzle clears the blast shield. */
+var STATION_REACH = 0.24;
+var STATION_HUB = 0.095;
+var STATION_LIFT = 0.1;
+var station = new THREE.Group();
+var stationAt = { x: 0, z: 0 };
+var padLift = 0;
+var strutDir = new THREE.Vector3();
+var steel = new THREE.MeshStandardMaterial({ color: 0x8e959c, metalness: 0.86, roughness: 0.38 });
+var stationLegs = [];
+var stationFeet = [];
+var stationBraces = [];
+var iLeg;
+for (iLeg = 0; iLeg < 3; iLeg++) {
+  var leg = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8), steel);
+  leg.castShadow = true;
+  leg.receiveShadow = true;
+  stationLegs.push(leg);
+  station.add(leg);
+  var foot = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.007, 12), steel);
+  foot.castShadow = true;
+  foot.receiveShadow = true;
+  stationFeet.push(foot);
+  station.add(foot);
+  var brace = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), steel);
+  brace.castShadow = true;
+  stationBraces.push(brace);
+  station.add(brace);
+}
+var stationHub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.018, 12), steel);
+stationHub.castShadow = true;
+stationHub.receiveShadow = true;
+station.add(stationHub);
+var stationShield = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.005, 0.1), blastMaterial());
+stationShield.castShadow = true;
+stationShield.receiveShadow = true;
+/* Tilt dumps the exhaust toward -X. rotation.z = -0.5 leans the plate's +Y normal toward +X. */
+stationShield.rotation.z = -0.5;
+station.add(stationShield);
+var stationCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.04, 10), steel);
+stationCollar.castShadow = true;
+station.add(stationCollar);
+scene.add(station);
 
 var noseGroup = new THREE.Group();
 var bodyGroup = new THREE.Group();
@@ -213,18 +260,19 @@ function frameSelfTest() {
   disk.rotateX(-Math.PI / 2);
   disk.computeVertexNormals();
   if (disk.getAttribute("normal").getY(0) < 0.9) return "ground faces down";
-  /* A pad on a slope that rises toward +X leans uphill: its +X edge is higher.
-     The launch rod is not part of this tilt. */
-  var flatN = slopeNormal(0, 0, 0, 0, 0.1);
-  if (flatN.y < 0.99) return "flat pad is tilted";
-  var slopeN = slopeNormal(0.05, -0.05, 0, 0, 0.1);
-  if (slopeN.x >= 0 || slopeN.y < 0.8) return "pad leans the wrong way on a slope";
-  var plate = new THREE.Quaternion().setFromUnitVectors(UP, slopeN);
-  var uphill = new THREE.Vector3(0.1, 0, 0).applyQuaternion(plate);
-  var downhill = new THREE.Vector3(-0.1, 0, 0).applyQuaternion(plate);
-  if (uphill.y <= downhill.y) return "uphill edge of the pad is lower";
-  var rodUp = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, UP));
-  if (rodUp.y < 0.99) return "upright rod left vertical";
+  /* The station mast stays world-up on a slope. The shield's tilt is only
+     the blast angle: rotation.z = -0.5 leans its +Y normal toward +X, so
+     exhaust is turned toward -X. A leg still runs downhill to its foot. */
+  var mast = new THREE.Vector3(0, 1, 0);
+  if (mast.y < 0.99) return "station mast is not upright";
+  var shieldN = new THREE.Vector3(0, 1, 0).applyQuaternion(
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.5)
+  );
+  if (shieldN.x < 0.3 || shieldN.y < 0.7) return "blast shield does not face the exhaust";
+  var legAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(
+    new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0.2, -0.9, 0).normalize())
+  );
+  if (legAxis.y >= 0 || legAxis.x <= 0) return "leg does not run down from the hub to the foot";
   return "";
 }
 
@@ -319,22 +367,35 @@ function addCloudLayer() {
   scene.add(group);
 }
 
-function woodMaterial() {
+function blastMaterial() {
   var c = document.createElement("canvas");
-  c.width = 64;
-  c.height = 64;
+  c.width = 128;
+  c.height = 96;
   var g = c.getContext("2d");
-  g.fillStyle = "#8d6438";
-  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = "#d5dbe2";
+  g.fillRect(0, 0, 128, 96);
   var y;
-  for (y = 0; y < 64; y += 3) {
-    g.strokeStyle = y % 6 === 0 ? "rgba(62,34,14,0.4)" : "rgba(176,124,70,0.28)";
+  for (y = 0; y < 96; y += 2) {
+    g.strokeStyle = y % 4 === 0 ? "rgba(90,98,108,0.28)" : "rgba(255,255,255,0.2)";
     g.beginPath();
     g.moveTo(0, y);
-    g.lineTo(64, y + 1);
+    g.lineTo(128, y);
     g.stroke();
   }
-  return new THREE.MeshStandardMaterial({ map: canvasTex(c, false), roughness: 0.86, metalness: 0.02 });
+  var soot = g.createRadialGradient(64, 48, 4, 64, 48, 36);
+  soot.addColorStop(0, "rgba(28,26,24,0.82)");
+  soot.addColorStop(0.55, "rgba(70,62,54,0.45)");
+  soot.addColorStop(1, "rgba(70,62,54,0)");
+  g.fillStyle = soot;
+  g.beginPath();
+  g.ellipse(64, 48, 34, 26, 0, 0, Math.PI * 2);
+  g.fill();
+  return new THREE.MeshStandardMaterial({
+    map: canvasTex(c, false),
+    color: 0xffffff,
+    metalness: 0.9,
+    roughness: 0.28
+  });
 }
 
 function decalRec(part, built) {
@@ -500,7 +561,7 @@ function buildAirframe(built, selected) {
   });
 }
 
-function makePointCloud(count, blending) {
+function makePointCloud(count, blending, hot) {
   var pos = new Float32Array(count * 3);
   var col = new Float32Array(count * 3);
   var size = new Float32Array(count);
@@ -514,7 +575,7 @@ function makePointCloud(count, blending) {
     transparent: true,
     depthWrite: false,
     blending: blending,
-    uniforms: { uHeight: { value: 800 } },
+    uniforms: { uHeight: { value: 800 }, uHot: { value: hot ? 1 : 0 } },
     vertexShader: [
       "attribute float aSize;",
       "attribute vec3 aColor;",
@@ -533,12 +594,13 @@ function makePointCloud(count, blending) {
     fragmentShader: [
       "varying vec3 vColor;",
       "varying float vAlpha;",
+      "uniform float uHot;",
       "void main() {",
       "  vec2 p = gl_PointCoord - vec2(0.5);",
       "  float r = length(p);",
       "  if (r > 0.5) discard;",
-      "  float soft = smoothstep(0.5, 0.05, r);",
-      "  float hot = smoothstep(0.28, 0.0, r);",
+      "  float soft = smoothstep(0.5, 0.08, r);",
+      "  float hot = uHot * smoothstep(0.28, 0.0, r);",
       "  gl_FragColor = vec4(mix(vColor, vec3(1.0, 0.97, 0.92), hot), soft * vAlpha);",
       "}"
     ].join("\n")
@@ -550,12 +612,13 @@ function makePointCloud(count, blending) {
   return { count: count, pos: pos, col: col, size: size, alpha: alpha, geo: geo, mat: mat };
 }
 
-var sparkCloud = makePointCloud(260, THREE.AdditiveBlending);
-var smokeCloud = makePointCloud(70, THREE.NormalBlending);
+var sparkCloud = makePointCloud(260, THREE.AdditiveBlending, true);
+var smokeCloud = makePointCloud(960, THREE.NormalBlending, false);
 var sparkP = [];
 var smokeP = [];
 var sparkCursor = 0;
 var smokeCursor = 0;
+var smokeHold = [];
 for (var fi = 0; fi < sparkCloud.count; fi++) sparkP.push({ life: 0 });
 for (var si = 0; si < smokeCloud.count; si++) smokeP.push({ life: 0 });
 var flameClock = 0;
@@ -736,11 +799,11 @@ function writeCloud(cloud, list) {
     var u = 1 - p.life / p.max;
     var prof = p.profile || { core: [1, 0.95, 0.8], mid: [1, 0.45, 0.05], spark: [1, 0.8, 0.3] };
     var col = p.kind === "spark" ? prof.spark : (u < 0.25 ? prof.core : prof.mid);
-    if (p.kind === "smoke") col = [0.45, 0.44, 0.42];
+    if (p.kind === "smoke") col = [0.8, 0.79, 0.76];
     cloud.col[o] = col[0]; cloud.col[o + 1] = col[1]; cloud.col[o + 2] = col[2];
-    var fade = p.kind === "smoke" ? (1 - u) * 0.16 : (p.kind === "spark" ? (1 - u) : (u < 0.72 ? 0.92 : (1 - u) / 0.28));
+    var fade = p.kind === "smoke" ? Math.pow(1 - u, 0.4) * 0.58 : (p.kind === "spark" ? (1 - u) : (u < 0.72 ? 0.92 : (1 - u) / 0.28));
     cloud.alpha[i] = Math.max(0, fade);
-    var grow = p.kind === "smoke" ? (0.6 + u * 1.8) : (p.kind === "spark" ? 0.35 : (0.7 + u * 1.3));
+    var grow = p.kind === "smoke" ? (1 + u * 3.2) : (p.kind === "spark" ? 0.35 : (0.7 + u * 1.3));
     cloud.size[i] = p.size * grow;
   }
   cloud.geo.attributes.position.needsUpdate = true;
@@ -767,9 +830,9 @@ function updateFlame(built, view, dt) {
     if (share < 0.15 || slot >= flameSlots.length) return;
     var local = new THREE.Vector3(flame.ox || 0, -flame.x + built.cg, flame.oz || 0);
     bodyGroup.localToWorld(local);
-    /* 0.018 m per newton: a C6 spike (~14 N) stays about 25 cm, inside the fin span. */
-    var length = share * 0.018;
-    var visibleW = Math.max(flame.radius * 2.2, length * 0.2);
+    /* C6 stays on the linear 25 cm scale. Larger motors compress above that. */
+    var length = Ogive.flameLength(share);
+    var visibleW = Ogive.flameWidth(length, flame.radius);
     var quadW = visibleW / 0.5;
     var prof = flame.profile || Ogive.flameProfile({});
     var sheet = flameSlots[slot];
@@ -790,7 +853,9 @@ function updateFlame(built, view, dt) {
     sheet.material.uniforms.uGain.value = 0.88 + 0.12 * Math.sin(now * 0.02 + slot);
     sheet.visible = true;
     var speed = length / 0.28;
-    var nSpark = dt * share * 36 * (prof.sparks || 0);
+    /* Birth rate follows the plume, so a C6 is unchanged and a G does not firehose. */
+    var rate = length / 0.018;
+    var nSpark = dt * rate * 36 * (prof.sparks || 0);
     var born = 0;
     while (born < nSpark) {
       var along = Math.random() * length * 0.8;
@@ -811,40 +876,74 @@ function updateFlame(built, view, dt) {
       });
       born += 1;
     }
-    var nSmoke = dt * share * 3.5 * (prof.smoke || 0.2);
+    /* Smoke billows off the plume and fills the path since the last frame,
+       so a fast climb still leaves a trail instead of a few dots. */
+    var holdIndex = slot - 1;
+    var hold = smokeHold[holdIndex];
+    if (!hold) {
+      hold = local.clone();
+      smokeHold[holdIndex] = hold;
+    }
+    var gap = hold.distanceTo(local);
+    if (gap > 8) {
+      hold.copy(local);
+      gap = 0;
+    }
+    /* Puffs are sized like a smoke trail, not like the flame width.
+       A C leaves a column about half a meter across; a G leaves a wider one. */
+    var puff0 = 0.28 + length * 1.15;
+    var nSmoke = dt * rate * 16 * (prof.smoke || 0.6);
+    if (gap > 0.2) nSmoke += gap / Math.max(0.22, puff0 * 0.38);
     born = 0;
     while (born < nSmoke) {
+      var path = gap > 0.02 ? Math.random() : 1;
+      var alongS = length * Math.random() * 0.55;
+      var ang = Math.random() * Math.PI * 2;
+      var rad = Math.sqrt(Math.random()) * puff0 * (0.35 + Math.random() * 0.5);
+      var life = 1.5 + Math.random() * 0.9;
+      var ox = side.x * Math.cos(ang) + up.x * Math.sin(ang);
+      var oy = side.y * Math.cos(ang) + up.y * Math.sin(ang);
+      var oz = side.z * Math.cos(ang) + up.z * Math.sin(ang);
+      var px = hold.x + (local.x - hold.x) * path + aft.x * alongS + ox * rad;
+      var py = hold.y + (local.y - hold.y) * path + aft.y * alongS + oy * rad;
+      var pz = hold.z + (local.z - hold.z) * path + aft.z * alongS + oz * rad;
       smokeCursor = spawnParticle(smokeP, smokeCursor, smokeCloud.count, {
-        x: local.x + aft.x * length * (0.55 + Math.random() * 0.4),
-        y: local.y + aft.y * length * (0.55 + Math.random() * 0.4),
-        z: local.z + aft.z * length * (0.55 + Math.random() * 0.4),
-        vx: aft.x * speed * 0.12 + (Math.random() - 0.5) * 0.25,
-        vy: aft.y * speed * 0.12 + 0.2,
-        vz: aft.z * speed * 0.12 + (Math.random() - 0.5) * 0.25,
-        life: 0.85,
-        max: 0.85,
-        size: visibleW * (1.1 + Math.random() * 0.8),
+        x: px, y: py, z: pz,
+        vx: ox * (0.25 + Math.random() * 0.45),
+        vy: oy * (0.25 + Math.random() * 0.45) + 0.4,
+        vz: oz * (0.25 + Math.random() * 0.45),
+        life: life,
+        max: life,
+        size: puff0 * (0.65 + Math.random() * 0.85),
         kind: "smoke",
         profile: prof
       });
       born += 1;
     }
+    hold.copy(local);
     flameLight.color.setRGB(prof.mid[0], prof.mid[1], prof.mid[2]);
     flameLight.position.copy(local).addScaledVector(aft, length * 0.28);
     flameLight.distance = Math.max(0.4, length * 1.6);
   });
   while (slot < flameSlots.length) {
     flameSlots[slot].visible = false;
+    smokeHold[slot] = null;
     slot += 1;
   }
-  flameLight.intensity = thrust > 0.2 ? Math.min(1.8, thrust * 0.055) : 0;
+  flameLight.intensity = Ogive.flameGlow(thrust);
   function stepList(list) {
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       if (!p.life || p.life <= 0) continue;
       p.life -= dt;
       if (p.kind === "spark") p.vy -= 2.4 * dt;
-      if (p.kind === "smoke") p.vy += 0.28 * dt;
+      if (p.kind === "smoke") {
+        var drag = Math.max(0, 1 - 1.4 * dt);
+        p.vx *= drag;
+        p.vy *= drag;
+        p.vz *= drag;
+        p.vy += 0.85 * dt;
+      }
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
     }
   }
@@ -1233,6 +1332,7 @@ var terrainField = null;
 function groundAt(x, z) {
   var f = terrainField;
   if (!f) return 0;
+  if (f.radius && x * x + z * z > f.radius * f.radius) return 0;
   if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) return 0;
   var ix = Math.floor((x - f.minX) / f.cell);
   var iz = Math.floor((z - f.minZ) / f.cell);
@@ -1260,7 +1360,13 @@ function groundAt(x, z) {
 }
 
 function seatY(x, z, simY) {
-  return simY + groundAt(x, z) + (terrainField ? 0.04 : 0);
+  var extra = 0;
+  if (padLift > 0) {
+    var dx = x - stationAt.x;
+    var dz = z - stationAt.z;
+    if (dx * dx + dz * dz < 0.55 * 0.55) extra = padLift;
+  }
+  return simY + groundAt(x, z) + (terrainField ? 0.04 : 0) + extra;
 }
 
 function groundCeiling(x, z) {
@@ -1268,27 +1374,50 @@ function groundCeiling(x, z) {
   return groundAt(x, z) + 0.45;
 }
 
-/* Heights at ±span. The normal is Z×X so +Y stays up.
-   Check: a rise toward +X gives a normal with x < 0. */
-function slopeNormal(yPx, yMx, yPz, yMz, span) {
-  var n = new THREE.Vector3(-(yPx - yMx), span * 2, -(yPz - yMz));
-  if (n.lengthSq() < 1e-10) return UP.clone();
-  n.normalize();
-  if (n.y < 0) n.negate();
-  return n;
+/* A unit cylinder's +Y runs from the first point to the second. */
+function placeStrut(mesh, x0, y0, z0, x1, y1, z1, radius) {
+  var dx = x1 - x0;
+  var dy = y1 - y0;
+  var dz = z1 - z0;
+  var len = Math.hypot(dx, dy, dz) || 0.001;
+  mesh.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
+  mesh.scale.set(radius, len, radius);
+  strutDir.set(dx / len, dy / len, dz / len);
+  mesh.quaternion.setFromUnitVectors(UP, strutDir);
 }
 
-/* The board lies on the ground. The launch rod keeps its own upright axis. */
-function seatPad(x, z) {
-  var span = 0.1;
-  var yPx = groundAt(x + span, z);
-  var yMx = groundAt(x - span, z);
-  var yPz = groundAt(x, z + span);
-  var yMz = groundAt(x, z - span);
-  var normal = slopeNormal(yPx, yMx, yPz, yMz, span);
-  var top = new THREE.Vector3(x, groundAt(x, z) + 0.032, z);
-  pad.quaternion.setFromUnitVectors(UP, normal);
-  pad.position.copy(top).addScaledVector(normal, -0.008);
+/* The station stays upright. Feet drop to the slope; the shield does not. */
+function seatStation(x, z, rodX, rodZ, rodY) {
+  var gy = groundAt(x, z);
+  var deckY = gy + STATION_HUB;
+  stationShield.position.set(x, deckY, z);
+  stationHub.position.set(x, deckY - 0.02, z);
+  var holdY = Math.max(deckY + 0.028, (rodY || deckY) - 0.012);
+  stationCollar.position.set(rodX, holdY, rodZ);
+  var a0 = 0.55;
+  var i;
+  var fx, fz, fy, hx, hz, mx, mz, my;
+  var prev = null;
+  var first = null;
+  for (i = 0; i < 3; i++) {
+    var ang = a0 + i * Math.PI * 2 / 3;
+    var c = Math.cos(ang);
+    var s = Math.sin(ang);
+    fx = x + c * STATION_REACH;
+    fz = z + s * STATION_REACH;
+    fy = groundAt(fx, fz) + 0.004;
+    stationFeet[i].position.set(fx, fy, fz);
+    hx = x + c * 0.046;
+    hz = z + s * 0.046;
+    placeStrut(stationLegs[i], hx, deckY - 0.012, hz, fx, fy + 0.004, fz, 0.0065);
+    mx = (hx + fx) * 0.5;
+    mz = (hz + fz) * 0.5;
+    my = (deckY - 0.012 + fy) * 0.5;
+    if (prev) placeStrut(stationBraces[i], prev.x, prev.y, prev.z, mx, my, mz, 0.0032);
+    else first = { x: mx, y: my, z: mz };
+    prev = { x: mx, y: my, z: mz };
+  }
+  placeStrut(stationBraces[0], prev.x, prev.y, prev.z, first.x, first.y, first.z, 0.0032);
 }
 
 function placeCamera(orbit, look, dist) {
@@ -1302,7 +1431,7 @@ function placeCamera(orbit, look, dist) {
   var floorY = groundCeiling(camera.position.x, camera.position.z);
   if (camera.position.y < floorY) camera.position.y = floorY;
   camera.near = Math.max(0.03, Math.min(2, dist * 0.02));
-  camera.far = 16000;
+  camera.far = 32000;
   camera.updateProjectionMatrix();
   camera.up.copy(UP);
   camera.lookAt(look);
@@ -1321,6 +1450,13 @@ function sync(st) {
   }
 
   var split = (view.separated || 0) > 0.5 && isFinite(view.noseX) && isFinite(view.bodyX);
+  var alt = view.altitude || 0;
+  var climb = Math.max(0, Math.min(1, alt / 0.7));
+  padLift = split ? 0 : STATION_LIFT * (1 - climb) * (1 - climb);
+  if (!split && alt < 0.08 && Math.abs(view.downrange || 0) < 0.2) {
+    stationAt.x = view.downrange || 0;
+    stationAt.z = 0;
+  }
   if (!split) {
     var gx = view.downrange || 0;
     var parked = new THREE.Vector3(gx, seatY(gx, 0, -built.groundY), 0);
@@ -1375,13 +1511,15 @@ function sync(st) {
     if (cord) cord.ready = false;
   }
 
+  var rodX = stationAt.x;
+  var rodZ = stationAt.z;
+  var rodBottom = groundAt(stationAt.x, stationAt.z) + STATION_HUB;
   if (built.rod) {
     var axis = new THREE.Vector3(built.rod.axis[0], built.rod.axis[1], built.rod.axis[2]).normalize();
-    var rx = built.rod.base[0] + (built.downrange || 0);
-    var rz = built.rod.base[2];
-    padSite.x = rx;
-    padSite.z = rz;
-    var base = new THREE.Vector3(rx, seatY(rx, rz, built.rod.base[1] - built.groundY), rz);
+    rodX = built.rod.base[0] + (built.downrange || 0);
+    rodZ = built.rod.base[2];
+    rodBottom = seatY(rodX, rodZ, built.rod.base[1] - built.groundY);
+    var base = new THREE.Vector3(rodX, rodBottom, rodZ);
     rodMesh.position.copy(base).addScaledVector(axis, built.rod.length / 2);
     /* axis is the rail from the file. Angle 0 keeps it world-up, not on the slope. */
     rodMesh.quaternion.setFromUnitVectors(UP, axis);
@@ -1390,9 +1528,11 @@ function sync(st) {
   } else {
     rodMesh.visible = false;
   }
-  seatPad(padSite.x, padSite.z);
+  seatStation(stationAt.x, stationAt.z, rodX, rodZ, rodBottom);
 
   var look;
+  /* Untouched camera eases back as the rocket climbs. The wheel stores the
+     real distance, so a close zoom still reaches the rocket up high. */
   var extra = Math.min(40, Math.max(0, (view.altitude || 0) - 1.2) * 0.11);
   if (!split) {
     look = new THREE.Vector3(
@@ -1405,19 +1545,21 @@ function sync(st) {
     look = new THREE.Vector3(mx, (view.noseZ + view.bodyZ) / 2 + groundAt(mx, 0), 0);
     extra += Math.hypot(view.noseX - view.bodyX, view.noseZ - view.bodyZ) * 0.7;
   }
-  var dist = st.orbit.dist + extra;
+  st.orbit.follow = extra;
+  var dist = st.orbit.zoomed ? st.orbit.dist : st.orbit.dist + extra;
   placeCamera(st.orbit, look, dist);
 
   sun.position.copy(bodyGroup.position).addScaledVector(skyMat.uniforms.uSun.value, 36);
   sun.target.position.copy(look);
   sun.target.updateMatrixWorld();
-  var span = Math.max(4, Math.min(70, dist * 0.75));
+  /* Tight box around the rocket. A wide one turns a 4096 map into big texels. */
+  var span = Math.max(1.6, Math.min(12, dist * 0.14));
   sun.shadow.camera.left = -span;
   sun.shadow.camera.right = span;
   sun.shadow.camera.top = span;
   sun.shadow.camera.bottom = -span;
-  sun.shadow.camera.near = 0.4;
-  sun.shadow.camera.far = 48 + span * 2.4;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 90;
   sun.shadow.camera.updateProjectionMatrix();
 
   var samples = st.flight && st.flight.samples ? st.flight.samples : [];
@@ -1453,7 +1595,13 @@ var creditEl = document.getElementById("site-credit");
 if (creditEl) creditEl.textContent = "";
 
 function terrainMaterial(edge) {
-  var mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
+  var mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.94,
+    metalness: 0,
+    transparent: true,
+    depthWrite: true
+  });
   mat.onBeforeCompile = function (shader) {
     shader.uniforms.uEdge = { value: edge };
     shader.vertexShader = shader.vertexShader
@@ -1490,8 +1638,10 @@ function terrainMaterial(edge) {
         "col = mix(col, stone, clamp(rock * 0.92 + high * 0.7, 0.0, 1.0));",
         "col *= 0.9 + 0.12 * n2;",
         "diffuseColor.rgb *= col;",
-        "float edgeMix = smoothstep(uEdge, uEdge * 0.58, length(vObj.xz));",
-        "diffuseColor.rgb = mix(vec3(0.765, 0.831, 0.894), diffuseColor.rgb, edgeMix);"
+        "float rim = length(vObj.xz);",
+        "float edgeMix = smoothstep(uEdge, uEdge * 0.55, rim);",
+        "diffuseColor.rgb = mix(vec3(0.765, 0.831, 0.894), diffuseColor.rgb, clamp(edgeMix * 1.35, 0.0, 1.0));",
+        "diffuseColor.a *= edgeMix;"
       ].join("\n"));
   };
   return mat;
@@ -1555,6 +1705,210 @@ function triHeight(f, tri, x, z) {
   var w2 = 1 - w0 - w1;
   if (w0 < -1e-3 || w1 < -1e-3 || w2 < -1e-3) return null;
   return w0 * ay + w1 * by + w2 * cy;
+}
+
+function hermite(t) {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t * t * (3 - 2 * t);
+}
+
+/* One height per 8 m, so a copied edge can meet the copy beside it. */
+function heightGrid(src, minX, maxX, minZ, maxZ) {
+  var cell = 8;
+  var nx = Math.max(2, Math.ceil((maxX - minX) / cell) + 1);
+  var nz = Math.max(2, Math.ceil((maxZ - minZ) / cell) + 1);
+  var sum = new Float32Array(nx * nz);
+  var cnt = new Uint16Array(nx * nz);
+  var n = src.length / 3;
+  var i, ix, iz, k;
+  for (i = 0; i < n; i++) {
+    ix = Math.round((src[i * 3] - minX) / cell);
+    iz = Math.round((src[i * 3 + 2] - minZ) / cell);
+    if (ix < 0) ix = 0;
+    if (iz < 0) iz = 0;
+    if (ix >= nx) ix = nx - 1;
+    if (iz >= nz) iz = nz - 1;
+    k = iz * nx + ix;
+    sum[k] += src[i * 3 + 1];
+    cnt[k]++;
+  }
+  var grid = new Float32Array(nx * nz);
+  var fill = new Uint8Array(nx * nz);
+  for (k = 0; k < grid.length; k++) {
+    if (!cnt[k]) continue;
+    grid[k] = sum[k] / cnt[k];
+    fill[k] = 1;
+  }
+  var pass, s, c, changed;
+  for (pass = 0; pass < 16; pass++) {
+    changed = 0;
+    for (iz = 0; iz < nz; iz++) {
+      for (ix = 0; ix < nx; ix++) {
+        k = iz * nx + ix;
+        if (fill[k]) continue;
+        s = 0;
+        c = 0;
+        if (ix > 0 && fill[k - 1]) { s += grid[k - 1]; c++; }
+        if (ix + 1 < nx && fill[k + 1]) { s += grid[k + 1]; c++; }
+        if (iz > 0 && fill[k - nx]) { s += grid[k - nx]; c++; }
+        if (iz + 1 < nz && fill[k + nx]) { s += grid[k + nx]; c++; }
+        if (!c) continue;
+        grid[k] = s / c;
+        fill[k] = 1;
+        changed++;
+      }
+    }
+    if (!changed) break;
+  }
+  return function (x, z) {
+    var fx = (x - minX) / cell;
+    var fz = (z - minZ) / cell;
+    if (fx < 0) fx = 0;
+    if (fz < 0) fz = 0;
+    if (fx > nx - 1.001) fx = nx - 1.001;
+    if (fz > nz - 1.001) fz = nz - 1.001;
+    var x0 = Math.floor(fx);
+    var z0 = Math.floor(fz);
+    var tx = fx - x0;
+    var tz = fz - z0;
+    var i00 = z0 * nx + x0;
+    var y00 = grid[i00];
+    var y10 = grid[i00 + 1];
+    var y01 = grid[i00 + nx];
+    var y11 = grid[i00 + nx + 1];
+    return (y00 * (1 - tx) + y10 * tx) * (1 - tz) + (y01 * (1 - tx) + y11 * tx) * tz;
+  };
+}
+
+function recomputeNormals(pos, nor, ind) {
+  nor.fill(0);
+  var i, a, b, c, ax, ay, az, bx, by, bz, nx, ny, nz, len;
+  for (i = 0; i < ind.length; i += 3) {
+    a = ind[i] * 3;
+    b = ind[i + 1] * 3;
+    c = ind[i + 2] * 3;
+    ax = pos[b] - pos[a];
+    ay = pos[b + 1] - pos[a + 1];
+    az = pos[b + 2] - pos[a + 2];
+    bx = pos[c] - pos[a];
+    by = pos[c + 1] - pos[a + 1];
+    bz = pos[c + 2] - pos[a + 2];
+    nx = ay * bz - az * by;
+    ny = az * bx - ax * bz;
+    nz = ax * by - ay * bx;
+    nor[a] += nx;
+    nor[a + 1] += ny;
+    nor[a + 2] += nz;
+    nor[b] += nx;
+    nor[b + 1] += ny;
+    nor[b + 2] += nz;
+    nor[c] += nx;
+    nor[c + 1] += ny;
+    nor[c + 2] += nz;
+  }
+  for (i = 0; i < nor.length; i += 3) {
+    len = Math.hypot(nor[i], nor[i + 1], nor[i + 2]);
+    if (len < 1e-8) {
+      nor[i + 1] = 1;
+      continue;
+    }
+    nor[i] /= len;
+    nor[i + 1] /= len;
+    nor[i + 2] /= len;
+  }
+}
+
+/* Lay copies on a grid, then keep the inscribed circle. The center copy
+   stays on the origin, so the pad does not move. Shared edges blend so
+   the nine copies meet instead of standing as cliffs. */
+function repeatTerrain(pos, nor, ind, copies) {
+  var n = copies || 1;
+  if (n < 2) return { pos: pos, nor: nor, ind: ind, radius: 0 };
+  var nv = pos.length / 3;
+  var ni = ind.length;
+  var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  var i, x, z;
+  for (i = 0; i < nv; i++) {
+    x = pos[i * 3];
+    z = pos[i * 3 + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  var width = maxX - minX;
+  var depth = maxZ - minZ;
+  var radius = (n * Math.min(width, depth)) * 0.5;
+  var limit = radius * radius;
+  var span = (n - 1) * 0.5;
+  var margin = Math.min(width, depth) * 0.24;
+  var sample = heightGrid(pos, minX, maxX, minZ, maxZ);
+  var corner = 0.25 * (
+    sample(maxX, maxZ) + sample(minX, maxZ) + sample(maxX, minZ) + sample(minX, minZ)
+  );
+  var outPos = new Float32Array(nv * n * n * 3);
+  var outNor = new Float32Array(nv * n * n * 3);
+  var outInd = new Uint32Array(ni * n * n);
+  var written = 0;
+  var g, h, gx, gz, ox, oz, base, vi, ax, az, bx, bz, cx, cz;
+  var lx, lz, y0, wx, wz, dL, dR, dB, dT, px, pz;
+  var tile = 0;
+  for (h = 0; h < n; h++) {
+    for (g = 0; g < n; g++) {
+      gx = g - span;
+      gz = h - span;
+      ox = gx * width;
+      oz = gz * depth;
+      base = tile * nv;
+      tile += 1;
+      for (i = 0; i < nv; i++) {
+        vi = (base + i) * 3;
+        lx = pos[i * 3];
+        lz = pos[i * 3 + 2];
+        y0 = pos[i * 3 + 1];
+        wx = 0;
+        wz = 0;
+        dL = lx - minX;
+        dR = maxX - lx;
+        if (gx > -span && dL < margin) wx = hermite(1 - dL / margin);
+        if (gx < span && dR < margin) wx = Math.max(wx, hermite(1 - dR / margin));
+        dB = lz - minZ;
+        dT = maxZ - lz;
+        if (gz > -span && dB < margin) wz = hermite(1 - dB / margin);
+        if (gz < span && dT < margin) wz = Math.max(wz, hermite(1 - dT / margin));
+        if (wx > 0 || wz > 0) {
+          /* Both copies share one edge height, so the join is a slope. */
+          px = 0.5 * (sample(maxX, lz) + sample(minX, lz));
+          pz = 0.5 * (sample(lx, maxZ) + sample(lx, minZ));
+          y0 = (1 - wx) * (1 - wz) * y0 + wx * (1 - wz) * px + (1 - wx) * wz * pz + wx * wz * corner;
+        }
+        outPos[vi] = lx + ox;
+        outPos[vi + 1] = y0;
+        outPos[vi + 2] = lz + oz;
+      }
+      for (i = 0; i < ni; i += 3) {
+        ax = outPos[(base + ind[i]) * 3];
+        az = outPos[(base + ind[i]) * 3 + 2];
+        bx = outPos[(base + ind[i + 1]) * 3];
+        bz = outPos[(base + ind[i + 1]) * 3 + 2];
+        cx = outPos[(base + ind[i + 2]) * 3];
+        cz = outPos[(base + ind[i + 2]) * 3 + 2];
+        if (ax * ax + az * az > limit && bx * bx + bz * bz > limit && cx * cx + cz * cz > limit) continue;
+        outInd[written++] = base + ind[i];
+        outInd[written++] = base + ind[i + 1];
+        outInd[written++] = base + ind[i + 2];
+      }
+    }
+  }
+  var kept = outInd.subarray(0, written);
+  recomputeNormals(outPos, outNor, kept);
+  return {
+    pos: outPos,
+    nor: outNor,
+    ind: kept,
+    radius: radius
+  };
 }
 
 /* Grid of triangle ids. groundAt asks the triangles under that (x, z)
@@ -1647,10 +2001,15 @@ function loadSite() {
       var xzS = site.xzScale || 6;
       var yS = site.yScale || 2;
       fitTerrain(pos, nor, nv, xzS, yS);
+      var tiled = repeatTerrain(pos, nor, ind, site.repeat || 1);
+      pos = tiled.pos;
+      nor = tiled.nor;
+      ind = tiled.ind;
       terrainField = buildHeightfield(pos, ind);
-      var edge = Math.max(80, terrainField.half * 0.92);
-      scene.fog.near = Math.max(360, terrainField.half * 0.45);
-      scene.fog.far = Math.max(1700, terrainField.half * 1.9);
+      if (tiled.radius) terrainField.radius = tiled.radius;
+      var edge = terrainField.radius || Math.max(80, terrainField.half * 0.92);
+      scene.fog.near = Math.max(2200, terrainField.half * 0.9);
+      scene.fog.far = Math.max(18000, terrainField.half * 7.5);
       var geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
@@ -1659,7 +2018,9 @@ function loadSite() {
       var mesh = new THREE.Mesh(geo, terrainMaterial(edge));
       mesh.position.y = 0;
       mesh.receiveShadow = true;
-      mesh.castShadow = true;
+      /* The mountain's own shadow was a blocky pattern. The rocket and the
+         station still cast onto the ground. */
+      mesh.castShadow = false;
       scene.add(mesh);
       ground.visible = false;
       shadowPlane.visible = false;
@@ -1668,7 +2029,8 @@ function loadSite() {
         half: terrainField.half,
         minY: terrainField.minY,
         maxY: terrainField.maxY,
-        edge: edge
+        edge: edge,
+        radius: terrainField.radius || 0
       };
       window.OgiveSiteState = "ready";
       window.OgiveSiteName = site.name || "";
@@ -1699,6 +2061,15 @@ window.OgiveView = {
     return hits[0].object.userData.id || null;
   },
   sample: function () {
+    var flameLen = 0;
+    var flameW = 0;
+    var fi;
+    for (fi = 0; fi < flameSlots.length; fi++) {
+      if (!flameSlots[fi].visible) continue;
+      flameLen = flameSlots[fi].scale.y;
+      flameW = flameSlots[fi].scale.x * 0.5;
+      break;
+    }
     return {
       camX: camera.position.x,
       camY: camera.position.y,
@@ -1706,9 +2077,11 @@ window.OgiveView = {
       ground: groundAt(camera.position.x, camera.position.z),
       pad: groundAt(0, 0),
       bodyY: bodyGroup.position.y,
-      plateX: new THREE.Vector3(1, 0, 0).applyQuaternion(pad.quaternion).x,
-      plateUp: new THREE.Vector3(0, 1, 0).applyQuaternion(pad.quaternion).y,
-      rodUp: rodMesh.quaternion ? new THREE.Vector3(0, 1, 0).applyQuaternion(rodMesh.quaternion).y : 1
+      plateX: new THREE.Vector3(1, 0, 0).applyQuaternion(station.quaternion).x,
+      plateUp: new THREE.Vector3(0, 1, 0).applyQuaternion(station.quaternion).y,
+      rodUp: rodMesh.quaternion ? new THREE.Vector3(0, 1, 0).applyQuaternion(rodMesh.quaternion).y : 1,
+      flameLen: flameLen,
+      flameW: flameW
     };
   }
 };

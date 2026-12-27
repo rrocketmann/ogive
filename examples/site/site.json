@@ -4,5 +4,6 @@
   "kind": "mesh",
   "file": "examples/site/mountain/terrain.bin",
   "xzScale": 6,
-  "yScale": 2
+  "yScale": 2,
+  "repeat": 3
 }

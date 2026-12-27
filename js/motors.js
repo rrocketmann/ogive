@@ -200,7 +200,40 @@ Ogive.lookupBuiltin = function (designation) {
   return null;
 };
 
-/* Photo-studio flame, rebuilt here as sprites. Length tracks thrust.
+/* Plume length in meters for one nozzle, from its thrust in newtons.
+   Linear through a C6 spike (14 N → 25 cm). Above that, length grows
+   with thrust^0.42, so a G spike stays near a body length. */
+Ogive.flameLength = function (newtons) {
+  var t = Math.max(0, +newtons || 0);
+  var anchor = 14;
+  var perNewton = 0.018;
+  var base = anchor * perNewton;
+  if (t <= anchor) return t * perNewton;
+  return base * Math.pow(t / anchor, 0.42);
+};
+
+/* Visible width. A C6 spike stays about 5 cm across. Longer plumes
+   open with the square root of length, and never narrower than the nozzle. */
+Ogive.flameWidth = function (length, radius) {
+  var throat = Math.max(0.004, +radius || 0) * 2.2;
+  var L = Math.max(0, +length || 0);
+  var slim = 14 * 0.018;
+  var across = L <= slim ? L * 0.2 : slim * 0.2 * Math.sqrt(L / slim);
+  return Math.max(throat, across);
+};
+
+/* Point-light intensity. Same 0.055 per newton through the C6 spike.
+   Above it, brightness follows thrust^0.35 and caps at 1.8. */
+Ogive.flameGlow = function (newtons) {
+  var t = Math.max(0, +newtons || 0);
+  if (t <= 0.2) return 0;
+  var anchor = 14;
+  var atAnchor = anchor * 0.055;
+  if (t <= anchor) return t * 0.055;
+  return Math.min(1.8, atAnchor * Math.pow(t / anchor, 0.35));
+};
+
+/* Photo-studio flame, rebuilt here as sprites.
    Color and sparks follow the propellant family named by the motor. */
 Ogive.flameProfile = function (motor) {
   motor = motor || {};
@@ -210,12 +243,12 @@ Ogive.flameProfile = function (motor) {
     String(motor.propellantName || "") + " " + String(motor.comments || "")
   ).toLowerCase();
   var rules = [
-    { re: /blue|thunder/, name: "blue", mid: [0.25, 0.45, 1], spark: [0.65, 0.8, 1], sparks: 0.25, smoke: 0.15 },
-    { re: /redline|scarlet|\bred\b/, name: "red", mid: [1, 0.12, 0.05], spark: [1, 0.45, 0.15], sparks: 0.55, smoke: 0.2 },
-    { re: /green|mojave/, name: "green", mid: [0.25, 0.9, 0.2], spark: [0.75, 1, 0.35], sparks: 0.85, smoke: 0.25 },
-    { re: /violet|purple/, name: "violet", mid: [0.62, 0.25, 1], spark: [0.8, 0.6, 1], sparks: 0.4, smoke: 0.2 },
-    { re: /white lightning|metalstorm|skidmark/, name: "white", mid: [1, 0.96, 0.82], spark: [1, 0.95, 0.7], sparks: 0.9, smoke: 0.12 },
-    { re: /black\s*powder|\bbp\b/, name: "black powder", mid: [1, 0.45, 0.05], spark: [1, 0.78, 0.25], sparks: 1, smoke: 0.55 }
+    { re: /blue|thunder/, name: "blue", mid: [0.25, 0.45, 1], spark: [0.65, 0.8, 1], sparks: 0.25, smoke: 0.62 },
+    { re: /redline|scarlet|\bred\b/, name: "red", mid: [1, 0.12, 0.05], spark: [1, 0.45, 0.15], sparks: 0.55, smoke: 0.7 },
+    { re: /green|mojave/, name: "green", mid: [0.25, 0.9, 0.2], spark: [0.75, 1, 0.35], sparks: 0.85, smoke: 0.75 },
+    { re: /violet|purple/, name: "violet", mid: [0.62, 0.25, 1], spark: [0.8, 0.6, 1], sparks: 0.4, smoke: 0.65 },
+    { re: /white lightning|metalstorm|skidmark/, name: "white", mid: [1, 0.96, 0.82], spark: [1, 0.95, 0.7], sparks: 0.9, smoke: 0.9 },
+    { re: /black\s*powder|\bbp\b/, name: "black powder", mid: [1, 0.45, 0.05], spark: [1, 0.78, 0.25], sparks: 1, smoke: 1.05 }
   ];
   function pack(rule) {
     return {
@@ -249,6 +282,6 @@ Ogive.flameProfile = function (motor) {
     mid: [1, 0.82, 0.45],
     spark: [1, 0.9, 0.6],
     sparks: 0.12,
-    smoke: 0.18
+    smoke: 0.7
   };
 };

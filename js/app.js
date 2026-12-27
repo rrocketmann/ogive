@@ -283,6 +283,7 @@ var Ogive = Ogive || {};
       orbit.pitch = 0.14;
       orbit.yaw = 0.85;
     }
+    orbit.zoomed = false;
   }
 
   function stat(label, value) {
@@ -887,8 +888,12 @@ var Ogive = Ogive || {};
   stage.addEventListener("wheel", function (e) {
     e.preventDefault();
     orbitTouched = true;
+    if (!orbit.zoomed) {
+      orbit.zoomed = true;
+      orbit.dist += orbit.follow || 0;
+    }
     orbit.dist *= Math.exp(e.deltaY * 0.0011);
-    orbit.dist = Math.max(0.25, Math.min(2800, orbit.dist));
+    orbit.dist = Math.max(0.25, Math.min(14000, orbit.dist));
     restartTrace();
   }, { passive: false });
 
