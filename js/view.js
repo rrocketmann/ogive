@@ -159,49 +159,60 @@ ground.receiveShadow = true;
 ground.position.y = 0;
 scene.add(ground);
 
-/* Full-size launch station, in meters. The mast stays world-up; the feet
-   reach the slope. The rocket rests STATION_LIFT above the usual clearance
-   so the nozzle clears the blast shield. */
-var STATION_REACH = 0.24;
-var STATION_HUB = 0.095;
+/* Full-size launch station, in meters. One head: a flange, the blast
+   shield seated in its top, and a sleeve the rail runs through. Legs leave
+   the underside of that flange and end in pads lying on the slope. The
+   rocket rests STATION_LIFT above the usual clearance so the nozzle clears
+   the shield. */
+var STATION_REACH = 0.27;
+var STATION_HEAD = 0.086;
+var STATION_HUB_H = 0.048;
+var STATION_HUB_R = 0.052;
 var STATION_LIFT = 0.1;
+var FOOT_T = 0.004;
+var FOOT_BITE = 0.0015;
+var FOOT_R = 0.036;
+var LEG_R = 0.008;
+var BRACE_R = 0.0048;
 var station = new THREE.Group();
 var stationAt = { x: 0, z: 0 };
 var padLift = 0;
 var strutDir = new THREE.Vector3();
+var footN = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 var steel = new THREE.MeshStandardMaterial({ color: 0x8e959c, metalness: 0.86, roughness: 0.38 });
 var stationLegs = [];
 var stationFeet = [];
 var stationBraces = [];
 var iLeg;
 for (iLeg = 0; iLeg < 3; iLeg++) {
-  var leg = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8), steel);
+  var leg = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), steel);
   leg.castShadow = true;
   leg.receiveShadow = true;
   stationLegs.push(leg);
   station.add(leg);
-  var foot = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.007, 12), steel);
+  var foot = new THREE.Mesh(new THREE.CylinderGeometry(FOOT_R, FOOT_R, FOOT_T, 24), steel);
   foot.castShadow = true;
   foot.receiveShadow = true;
   stationFeet.push(foot);
   station.add(foot);
-  var brace = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 6), steel);
+  var brace = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 8), steel);
   brace.castShadow = true;
   stationBraces.push(brace);
   station.add(brace);
 }
-var stationHub = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.026, 0.018, 12), steel);
+var stationHub = new THREE.Mesh(new THREE.CylinderGeometry(STATION_HUB_R, STATION_HUB_R, STATION_HUB_H, 24), steel);
 stationHub.castShadow = true;
 stationHub.receiveShadow = true;
 station.add(stationHub);
-var stationShield = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.005, 0.1), blastMaterial());
+var stationShield = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.008, 0.13), blastMaterial());
 stationShield.castShadow = true;
 stationShield.receiveShadow = true;
 /* Tilt dumps the exhaust toward -X. rotation.z = -0.5 leans the plate's +Y normal toward +X. */
 stationShield.rotation.z = -0.5;
 station.add(stationShield);
-var stationCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.04, 10), steel);
+var stationCollar = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 16), steel);
 stationCollar.castShadow = true;
+stationCollar.receiveShadow = true;
 station.add(stationCollar);
 scene.add(station);
 
@@ -262,13 +273,24 @@ function frameSelfTest() {
   if (disk.getAttribute("normal").getY(0) < 0.9) return "ground faces down";
   /* The station mast stays world-up on a slope. The shield's tilt is only
      the blast angle: rotation.z = -0.5 leans its +Y normal toward +X, so
-     exhaust is turned toward -X. A leg still runs downhill to its foot. */
+     exhaust is turned toward -X. A pad's bottom center is the ground point,
+     and its face lies on the slope. A leg still runs downhill. */
   var mast = new THREE.Vector3(0, 1, 0);
   if (mast.y < 0.99) return "station mast is not upright";
   var shieldN = new THREE.Vector3(0, 1, 0).applyQuaternion(
     new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.5)
   );
   if (shieldN.x < 0.3 || shieldN.y < 0.7) return "blast shield does not face the exhaust";
+  var slope = new THREE.Vector3(0.28, 0.95, -0.12).normalize();
+  var pad = new THREE.Mesh(new THREE.CylinderGeometry(FOOT_R, FOOT_R, FOOT_T, 8));
+  var groundPt = new THREE.Vector3(1.5, -0.4, 2.25);
+  placeFoot(pad, groundPt.x, groundPt.y, groundPt.z, slope);
+  pad.updateMatrixWorld(true);
+  var bottom = new THREE.Vector3(0, -FOOT_T * 0.5, 0).applyMatrix4(pad.matrixWorld);
+  var sunk = groundPt.clone().addScaledVector(slope, -FOOT_BITE);
+  if (bottom.distanceTo(sunk) > 1e-4) return "foot is not flush with the ground";
+  var face = new THREE.Vector3(0, 1, 0).applyQuaternion(pad.quaternion);
+  if (face.dot(slope) < 0.999) return "foot does not lie on the slope";
   var legAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(
     new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0.2, -0.9, 0).normalize())
   );
@@ -1374,50 +1396,129 @@ function groundCeiling(x, z) {
   return groundAt(x, z) + 0.45;
 }
 
-/* A unit cylinder's +Y runs from the first point to the second. */
-function placeStrut(mesh, x0, y0, z0, x1, y1, z1, radius) {
+/* A unit cylinder's +Y runs from the first point to the second.
+   bury sinks each end into the part it meets, so the joint is one piece. */
+function placeStrut(mesh, x0, y0, z0, x1, y1, z1, radius, bury) {
   var dx = x1 - x0;
   var dy = y1 - y0;
   var dz = z1 - z0;
   var len = Math.hypot(dx, dy, dz) || 0.001;
-  mesh.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5);
-  mesh.scale.set(radius, len, radius);
-  strutDir.set(dx / len, dy / len, dz / len);
+  var ux = dx / len;
+  var uy = dy / len;
+  var uz = dz / len;
+  var extra = bury || 0;
+  var ax = x0 - ux * extra;
+  var ay = y0 - uy * extra;
+  var az = z0 - uz * extra;
+  var bx = x1 + ux * extra;
+  var by = y1 + uy * extra;
+  var bz = z1 + uz * extra;
+  mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+  mesh.scale.set(radius, len + extra * 2, radius);
+  strutDir.set(ux, uy, uz);
   mesh.quaternion.setFromUnitVectors(UP, strutDir);
 }
 
-/* The station stays upright. Feet drop to the slope; the shield does not. */
-function seatStation(x, z, rodX, rodZ, rodY) {
+/* The pad face lies on the slope. It bites FOOT_BITE into the surface so the
+   rim does not show daylight where the hill curves. */
+function placeFoot(mesh, x, gy, z, normal) {
+  mesh.quaternion.setFromUnitVectors(UP, normal);
+  mesh.position.set(x, gy, z).addScaledVector(normal, FOOT_T * 0.5 - FOOT_BITE);
+  mesh.scale.set(1, 1, 1);
+}
+
+function groundNormal(x, z, out) {
+  var e = 0.05;
+  var dx = groundAt(x + e, z) - groundAt(x - e, z);
+  var dz = groundAt(x, z + e) - groundAt(x, z - e);
+  return out.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize();
+}
+
+/* The head stays upright. The shield is seated in the flange, the sleeve
+   wraps the rail, and each pad lies on the ground under its foot. */
+function seatStation(x, z, rail) {
+  var axis = rail ? rail.axis : UP;
+  var bottom = rail ? rail.bottom : null;
   var gy = groundAt(x, z);
-  var deckY = gy + STATION_HUB;
-  stationShield.position.set(x, deckY, z);
-  stationHub.position.set(x, deckY - 0.02, z);
-  var holdY = Math.max(deckY + 0.028, (rodY || deckY) - 0.012);
-  stationCollar.position.set(rodX, holdY, rodZ);
+  var headY = gy + STATION_HEAD;
+  var hx = x;
+  var hz = z;
+  if (bottom && axis.y > 0.2) {
+    var tPlane = (headY - bottom.y) / axis.y;
+    hx = bottom.x + axis.x * tPlane;
+    hz = bottom.z + axis.z * tPlane;
+    gy = groundAt(hx, hz);
+    headY = gy + STATION_HEAD;
+    tPlane = (headY - bottom.y) / axis.y;
+    hx = bottom.x + axis.x * tPlane;
+    hz = bottom.z + axis.z * tPlane;
+  }
+  stationHub.position.set(hx, headY - STATION_HUB_H * 0.5, hz);
+  stationHub.quaternion.identity();
+  var shieldN = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.5);
+  stationShield.rotation.set(0, 0, -0.5);
+  /* Seat the plate in the flange. The center is below the rim, so the
+     deflector grows out of the head instead of resting on it. */
+  stationShield.position.set(hx, headY - 0.004, hz).addScaledVector(shieldN, 0.001);
+
+  var collarH = 0.055;
+  var sleeve = rail && rail.radius ? Math.max(0.012, rail.radius + 0.005) : 0.012;
+  stationCollar.scale.set(sleeve, collarH, sleeve);
+  stationCollar.quaternion.setFromUnitVectors(UP, axis);
+  if (bottom && axis.y > 0.2) {
+    var tCol = (headY - bottom.y) / axis.y;
+    stationCollar.position.set(
+      bottom.x + axis.x * tCol,
+      bottom.y + axis.y * tCol,
+      bottom.z + axis.z * tCol
+    ).addScaledVector(axis, collarH * 0.5 - 0.022);
+  } else {
+    stationCollar.position.set(hx, headY + collarH * 0.5 - 0.022, hz);
+  }
+
   var a0 = 0.55;
   var i;
-  var fx, fz, fy, hx, hz, mx, mz, my;
   var prev = null;
   var first = null;
   for (i = 0; i < 3; i++) {
     var ang = a0 + i * Math.PI * 2 / 3;
     var c = Math.cos(ang);
     var s = Math.sin(ang);
-    fx = x + c * STATION_REACH;
-    fz = z + s * STATION_REACH;
-    fy = groundAt(fx, fz) + 0.004;
-    stationFeet[i].position.set(fx, fy, fz);
-    hx = x + c * 0.046;
-    hz = z + s * 0.046;
-    placeStrut(stationLegs[i], hx, deckY - 0.012, hz, fx, fy + 0.004, fz, 0.0065);
-    mx = (hx + fx) * 0.5;
-    mz = (hz + fz) * 0.5;
-    my = (deckY - 0.012 + fy) * 0.5;
-    if (prev) placeStrut(stationBraces[i], prev.x, prev.y, prev.z, mx, my, mz, 0.0032);
+    var fx = hx + c * STATION_REACH;
+    var fz = hz + s * STATION_REACH;
+    var fg = groundAt(fx, fz);
+    groundNormal(fx, fz, footN[i]);
+    placeFoot(stationFeet[i], fx, fg, fz, footN[i]);
+    var topx = stationFeet[i].position.x + footN[i].x * FOOT_T * 0.5;
+    var topy = stationFeet[i].position.y + footN[i].y * FOOT_T * 0.5;
+    var topz = stationFeet[i].position.z + footN[i].z * FOOT_T * 0.5;
+    var lx = hx + c * (STATION_HUB_R * 0.62);
+    var lz = hz + s * (STATION_HUB_R * 0.62);
+    var ly = headY - STATION_HUB_H + 0.008;
+    placeStrut(stationLegs[i], lx, ly, lz, topx, topy, topz, LEG_R, 0.003);
+    var mx = lx + (topx - lx) * 0.4;
+    var my = ly + (topy - ly) * 0.4;
+    var mz = lz + (topz - lz) * 0.4;
+    if (prev) placeStrut(stationBraces[i], prev.x, prev.y, prev.z, mx, my, mz, BRACE_R, 0.008);
     else first = { x: mx, y: my, z: mz };
     prev = { x: mx, y: my, z: mz };
   }
-  placeStrut(stationBraces[0], prev.x, prev.y, prev.z, first.x, first.y, first.z, 0.0032);
+  placeStrut(stationBraces[0], prev.x, prev.y, prev.z, first.x, first.y, first.z, BRACE_R, 0.008);
+}
+
+function stationFootGap() {
+  var worst = 0;
+  var i, mesh, n, bx, by, bz, g;
+  for (i = 0; i < 3; i++) {
+    mesh = stationFeet[i];
+    n = new THREE.Vector3(0, 1, 0).applyQuaternion(mesh.quaternion);
+    bx = mesh.position.x - n.x * FOOT_T * 0.5;
+    by = mesh.position.y - n.y * FOOT_T * 0.5;
+    bz = mesh.position.z - n.z * FOOT_T * 0.5;
+    g = groundAt(bx, bz);
+    worst = Math.max(worst, by - g);
+  }
+  return worst;
 }
 
 function placeCamera(orbit, look, dist) {
@@ -1513,22 +1614,32 @@ function sync(st) {
 
   var rodX = stationAt.x;
   var rodZ = stationAt.z;
-  var rodBottom = groundAt(stationAt.x, stationAt.z) + STATION_HUB;
+  var rail = null;
   if (built.rod) {
     var axis = new THREE.Vector3(built.rod.axis[0], built.rod.axis[1], built.rod.axis[2]).normalize();
     rodX = built.rod.base[0] + (built.downrange || 0);
     rodZ = built.rod.base[2];
-    rodBottom = seatY(rodX, rodZ, built.rod.base[1] - built.groundY);
+    var rodBottom = seatY(rodX, rodZ, built.rod.base[1] - built.groundY);
     var base = new THREE.Vector3(rodX, rodBottom, rodZ);
-    rodMesh.position.copy(base).addScaledVector(axis, built.rod.length / 2);
-    /* axis is the rail from the file. Angle 0 keeps it world-up, not on the slope. */
+    var top = base.clone().addScaledVector(axis, built.rod.length);
+    /* The rail continues down into the sleeve, so the rod and the head are one piece.
+       The top stays where the file puts it. Angle 0 keeps the rail world-up. */
+    var socket = base.clone();
+    if (axis.y > 0.2) {
+      var gyR = groundAt(rodX, rodZ);
+      var drop = (rodBottom - (gyR + STATION_HEAD - STATION_HUB_H + 0.012)) / axis.y;
+      if (drop > 0) socket.addScaledVector(axis, -drop);
+    }
+    var full = Math.max(0.05, socket.distanceTo(top));
+    rodMesh.position.copy(socket).addScaledVector(axis, full * 0.5);
     rodMesh.quaternion.setFromUnitVectors(UP, axis);
-    rodMesh.scale.set(built.rod.radius, built.rod.length, built.rod.radius);
+    rodMesh.scale.set(built.rod.radius, full, built.rod.radius);
     rodMesh.visible = true;
+    rail = { axis: axis, bottom: base, radius: built.rod.radius };
   } else {
     rodMesh.visible = false;
   }
-  seatStation(stationAt.x, stationAt.z, rodX, rodZ, rodBottom);
+  seatStation(rodX, rodZ, rail);
 
   var look;
   /* Untouched camera eases back as the rocket climbs. The wheel stores the
@@ -2080,6 +2191,8 @@ window.OgiveView = {
       plateX: new THREE.Vector3(1, 0, 0).applyQuaternion(station.quaternion).x,
       plateUp: new THREE.Vector3(0, 1, 0).applyQuaternion(station.quaternion).y,
       rodUp: rodMesh.quaternion ? new THREE.Vector3(0, 1, 0).applyQuaternion(rodMesh.quaternion).y : 1,
+      footGap: stationFootGap(),
+      headY: stationHub.position.y + STATION_HUB_H * 0.5,
       flameLen: flameLen,
       flameW: flameW
     };
