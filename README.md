@@ -2,7 +2,7 @@
 
 Ogive opens an OpenRocket `.ork` file and shows the flight.
 
-The picture is a GPU view: the airframe is built from the same cones, tubes, and fins as the analytic model, under a cloudy sky. The exhaust is a fire, sized by thrust, with color and sparks from the motor. The parachute is a cloth of segments, with shroud lines that bend, using the diameter and line length from the file.
+The picture is a GPU view: the airframe is built from the same cones, tubes, and fins as the analytic model. The ground is a mountain mesh in real meters, with the launch at the middle of the map. Drag orbits the rocket and the scroll wheel moves in and out. The exhaust is a fire, sized by thrust, with color and sparks from the motor. The parachute is a cloth of segments, with shroud lines that bend, using the diameter and line length from the file.
 
 Flight defaults to OpenRocket 24.12 when this page is served by `tools/serve.py` and OpenRocket is installed. That flight stays one body, which is what OpenRocket simulates, and the cloth canopy is drawn on it. The Engine menu also keeps Ogive’s own model. In that model the ejection charge separates the nose on the file’s shock cord. With no shock cord the nose flies free. A parachute packed in the nose carries the nose, and the body tube falls on its own.
 

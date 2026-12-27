@@ -24,7 +24,15 @@ var Ogive = Ogive || {};
   var orbit = { yaw: 0.72, pitch: 0.22, dist: 1.15, targetY: 0.04 };
 
   var canvas = document.getElementById("view");
-  var ctx = canvas.getContext("2d");
+  var stage = canvas.parentElement || canvas;
+  // The 2D context is only the raytracer fallback. Taking it now would block
+  // WebGL on this canvas, and the GPU view would swap in a new one while
+  // these listeners stayed on the detached canvas.
+  var ctx = null;
+  function view2d() {
+    if (!ctx) ctx = canvas.getContext("2d");
+    return ctx;
+  }
   var chart = document.getElementById("chart");
   var chartCtx = chart.getContext("2d");
   var pixels = null;
@@ -269,6 +277,12 @@ var Ogive = Ogive || {};
     orbit.dist = Math.max(fit, height * 2.4);
     orbit.yaw = 0.85;
     orbit.pitch = 0.32;
+    // The pad is the middle of the map. Pull back enough to read the slope.
+    if (window.OgiveSiteState === "ready") {
+      orbit.dist = Math.max(orbit.dist, 36);
+      orbit.pitch = 0.14;
+      orbit.yaw = 0.85;
+    }
   }
 
   function stat(label, value) {
@@ -465,7 +479,7 @@ var Ogive = Ogive || {};
 
   function presentNow(buffer, samples, y0, y1) {
     Ogive.present(buffer, W, H, samples, pixels, y0, y1);
-    ctx.putImageData(imageData, 0, 0);
+    view2d().putImageData(imageData, 0, 0);
   }
 
   function restartTrace() {
@@ -714,7 +728,8 @@ var Ogive = Ogive || {};
     if (!rocket) return;
     if (window.OgiveView) {
       var link = document.createElement("a");
-      link.href = canvas.toDataURL("image/png");
+      var live = document.getElementById("view") || canvas;
+      link.href = live.toDataURL("image/png");
       link.download = (rocket.name || "ogive").replace(/\s+/g, "-").toLowerCase() + ".png";
       link.click();
       return;
@@ -829,22 +844,27 @@ var Ogive = Ogive || {};
   });
 
   var drag = null;
-  canvas.addEventListener("pointerdown", function (e) {
+  var orbitTouched = false;
+  // Listen on the stage. The GPU view may replace #view, and a listener on
+  // the old canvas would never see a drag or a wheel.
+  stage.addEventListener("pointerdown", function (e) {
+    if (e.button !== 0) return;
     drag = { x: e.clientX, y: e.clientY, yaw: orbit.yaw, pitch: orbit.pitch, moved: false };
-    canvas.setPointerCapture(e.pointerId);
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
     interacting = true;
   });
-  canvas.addEventListener("pointermove", function (e) {
+  stage.addEventListener("pointermove", function (e) {
     if (!drag) return;
     var dx = e.clientX - drag.x;
     var dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 3) drag.moved = true;
     if (!drag.moved) return;
+    orbitTouched = true;
     orbit.yaw = drag.yaw - dx * 0.007;
-    orbit.pitch = Math.max(-0.55, Math.min(1.15, drag.pitch - dy * 0.005));
+    orbit.pitch = Math.max(-0.45, Math.min(1.4, drag.pitch - dy * 0.005));
     restartTrace();
   });
-  canvas.addEventListener("pointerup", function (e) {
+  stage.addEventListener("pointerup", function (e) {
     var wasClick = drag && !drag.moved;
     drag = null;
     interacting = false;
@@ -864,10 +884,11 @@ var Ogive = Ogive || {};
     }
     restartTrace();
   });
-  canvas.addEventListener("wheel", function (e) {
+  stage.addEventListener("wheel", function (e) {
     e.preventDefault();
+    orbitTouched = true;
     orbit.dist *= Math.exp(e.deltaY * 0.0011);
-    orbit.dist = Math.max(0.25, Math.min(120, orbit.dist));
+    orbit.dist = Math.max(0.25, Math.min(2800, orbit.dist));
     restartTrace();
   }, { passive: false });
 
@@ -896,7 +917,13 @@ var Ogive = Ogive || {};
         selected: selected
       };
     },
-    status: status
+    status: status,
+    frameSite: function () {
+      if (orbitTouched) return;
+      orbit.dist = Math.max(orbit.dist, 36);
+      orbit.pitch = 0.14;
+      orbit.yaw = 0.85;
+    }
   };
 
   setTimeout(function () {
@@ -919,7 +946,7 @@ var Ogive = Ogive || {};
     setEngineNote();
   });
 
-  fetch("examples/demo.ork").then(function (res) {
+  fetch("examples/demo.ork", { cache: "no-store" }).then(function (res) {
     if (!res.ok) throw new Error("missing demo");
     return res.arrayBuffer();
   }).then(function (buf) {

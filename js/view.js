@@ -1,9 +1,10 @@
 /* GPU view. One frame: yaw 0 puts the eye on +Z looking toward -Z.
    Rocket pitch theta > 0 tips the nose (+Y) toward +X, via rotation.z = -theta.
-   The gaussian site is parked. The ground and the cloudy sky stay. */
+   The site mesh is in meters, Y up. The loader moves the map center to the
+   origin and groundAt() is the surface under a world (x, z). */
 import * as THREE from "three";
 
-window.OgiveSiteState = "parked";
+window.OgiveSiteState = "loading";
 
 var UP = new THREE.Vector3(0, 1, 0);
 var canvas = document.getElementById("view");
@@ -38,13 +39,14 @@ var renderer = new THREE.WebGLRenderer({
 });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.setClearColor(0x8eb6dc, 1);
 
 var scene = new THREE.Scene();
-var camera = new THREE.PerspectiveCamera(28, 1, 0.04, 5000);
+var camera = new THREE.PerspectiveCamera(28, 1, 0.04, 16000);
 camera.up.copy(UP);
 
 var skyMat = new THREE.ShaderMaterial({
@@ -87,37 +89,48 @@ var skyMat = new THREE.ShaderMaterial({
     "  float sun = pow(max(dot(dir, uSun), 0.0), 900.0);",
     "  col += vec3(1.0, 0.92, 0.75) * sun * 1.4;",
     "  col += vec3(1.0, 0.85, 0.55) * pow(max(dot(dir, uSun), 0.0), 8.0) * 0.35;",
-    "  vec2 uv = vec2(atan(dir.z, dir.x) * 11.0, asin(clamp(dir.y, -1.0, 1.0)) * 9.0);",
-    "  float n1 = fbm(uv + vec2(uTime * 0.02, 0.4));",
-    "  float n2 = fbm(uv * 2.05 + vec2(-uTime * 0.01, 3.1));",
-    "  float n = n1 * 0.68 + n2 * 0.32;",
-    "  float cloud = smoothstep(0.40, 0.58, n);",
-    "  vec3 cloudCol = mix(vec3(0.72, 0.78, 0.86), vec3(1.0, 0.99, 0.98), smoothstep(0.45, 0.72, n));",
-    "  col = mix(col, cloudCol, cloud * 0.96);",
-    "  float shade = fbm(uv * 3.2 + 5.0);",
-    "  col *= 1.0 - cloud * shade * 0.28;",
+    "  vec2 uv = vec2(atan(dir.z, dir.x) * 5.5, asin(clamp(dir.y, -1.0, 1.0)) * 4.2);",
+    "  float n1 = fbm(uv + vec2(uTime * 0.012, 0.6));",
+    "  float n2 = fbm(uv * 1.7 + vec2(-uTime * 0.007, 2.4));",
+    "  float n = n1 * 0.7 + n2 * 0.3;",
+    "  float cloud = smoothstep(0.32, 0.58, n) * smoothstep(0.0, 0.16, dir.y);",
+    "  vec3 cloudCol = mix(vec3(0.78, 0.84, 0.90), vec3(1.0, 0.99, 0.98), smoothstep(0.4, 0.7, n));",
+    "  col = mix(col, cloudCol, cloud * 0.95);",
+    "  float shade = fbm(uv * 2.4 + 5.0);",
+    "  col *= 1.0 - cloud * shade * 0.22;",
     "  gl_FragColor = vec4(col, 1.0);",
     "}"
   ].join("\n")
 });
-var sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 40, 24), skyMat);
+var sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 40, 24), skyMat);
 sky.renderOrder = -2;
 sky.frustumCulled = false;
 scene.add(sky);
+scene.fog = new THREE.Fog(0xc3d4e4, 520, 1900);
+addCloudLayer();
 
-scene.add(new THREE.HemisphereLight(0xd5e4f5, 0x6a7848, 1.15));
-var sun = new THREE.DirectionalLight(0xfff3dc, 2.6);
+scene.add(new THREE.HemisphereLight(0xc5d6ee, 0x6b5838, 0.46));
+var sun = new THREE.DirectionalLight(0xfff1d4, 3.15);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.near = 8;
-sun.shadow.camera.far = 80;
-sun.shadow.camera.left = -6;
-sun.shadow.camera.right = 6;
-sun.shadow.camera.top = 6;
-sun.shadow.camera.bottom = -6;
-sun.shadow.bias = -0.0004;
+sun.shadow.camera.near = 0.4;
+sun.shadow.camera.far = 140;
+sun.shadow.camera.left = -8;
+sun.shadow.camera.right = 8;
+sun.shadow.camera.top = 8;
+sun.shadow.camera.bottom = -8;
+sun.shadow.bias = -0.00012;
+sun.shadow.normalBias = 0.035;
 scene.add(sun);
 scene.add(sun.target);
+var fill = new THREE.DirectionalLight(0x9eb6d6, 0.62);
+fill.position.set(-16, 7, -10);
+scene.add(fill);
+var rim = new THREE.DirectionalLight(0xffdfb0, 0.38);
+rim.position.set(6, 5, 18);
+scene.add(rim);
+scene.environment = skyEnv();
+scene.environmentIntensity = 0.62;
 var flameLight = new THREE.PointLight(0xff7a22, 0, 4, 2);
 
 var shadowGeo = new THREE.PlaneGeometry(60, 60);
@@ -137,12 +150,13 @@ scene.add(ground);
 
 var pad = new THREE.Mesh(
   new THREE.BoxGeometry(0.2, 0.016, 0.2),
-  new THREE.MeshStandardMaterial({ color: 0x8d6b3a, roughness: 0.82 })
+  woodMaterial()
 );
 pad.position.y = 0.008;
 pad.castShadow = true;
 pad.receiveShadow = true;
 scene.add(pad);
+var padSite = { x: 0, z: 0 };
 
 var noseGroup = new THREE.Group();
 var bodyGroup = new THREE.Group();
@@ -178,7 +192,7 @@ var airKey = "";
 var plumeKey = "";
 var canopyBuilt = false;
 var siteName = "Open sky";
-var splatViewer = null;
+
 
 function frameSelfTest() {
   var nose = new THREE.Vector3(0, 1, 0);
@@ -199,6 +213,18 @@ function frameSelfTest() {
   disk.rotateX(-Math.PI / 2);
   disk.computeVertexNormals();
   if (disk.getAttribute("normal").getY(0) < 0.9) return "ground faces down";
+  /* A pad on a slope that rises toward +X leans uphill: its +X edge is higher.
+     The launch rod is not part of this tilt. */
+  var flatN = slopeNormal(0, 0, 0, 0, 0.1);
+  if (flatN.y < 0.99) return "flat pad is tilted";
+  var slopeN = slopeNormal(0.05, -0.05, 0, 0, 0.1);
+  if (slopeN.x >= 0 || slopeN.y < 0.8) return "pad leans the wrong way on a slope";
+  var plate = new THREE.Quaternion().setFromUnitVectors(UP, slopeN);
+  var uphill = new THREE.Vector3(0.1, 0, 0).applyQuaternion(plate);
+  var downhill = new THREE.Vector3(-0.1, 0, 0).applyQuaternion(plate);
+  if (uphill.y <= downhill.y) return "uphill edge of the pad is lower";
+  var rodUp = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, UP));
+  if (rodUp.y < 0.99) return "upright rod left vertical";
   return "";
 }
 
@@ -220,14 +246,199 @@ function colorOf(rgb) {
   return new THREE.Color(rgb[0], rgb[1], rgb[2]);
 }
 
-function stdMat(part, selected) {
-  return new THREE.MeshStandardMaterial({
-    color: colorOf(part.albedo || [0.7, 0.7, 0.7]),
-    roughness: part.rough == null ? 0.48 : part.rough,
-    metalness: 0.03,
-    emissive: selected && part.id === selected ? new THREE.Color(0.05, 0.16, 0.42) : new THREE.Color(0, 0, 0),
+function canvasTex(canvas, linear) {
+  var tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function skyEnv() {
+  var c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 64;
+  var g = c.getContext("2d");
+  var grd = g.createLinearGradient(0, 0, 0, 64);
+  grd.addColorStop(0, "#163e86");
+  grd.addColorStop(0.38, "#7eafd6");
+  grd.addColorStop(0.5, "#f4f0e4");
+  grd.addColorStop(0.62, "#6d8b46");
+  grd.addColorStop(1, "#3a4630");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 64);
+  g.fillStyle = "rgba(255, 246, 220, 0.95)";
+  g.beginPath();
+  g.arc(86, 16, 5, 0, Math.PI * 2);
+  g.fill();
+  var tex = canvasTex(c, false);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  return tex;
+}
+
+function addCloudLayer() {
+  var c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  var g = c.getContext("2d");
+  var puffs = [[78, 118, 58], [150, 96, 72], [112, 156, 48], [186, 138, 44], [64, 78, 36]];
+  var i;
+  for (i = 0; i < puffs.length; i++) {
+    var grd = g.createRadialGradient(puffs[i][0], puffs[i][1], 6, puffs[i][0], puffs[i][1], puffs[i][2]);
+    grd.addColorStop(0, "rgba(255,255,255,0.82)");
+    grd.addColorStop(0.55, "rgba(248,250,252,0.28)");
+    grd.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grd;
+    g.beginPath();
+    g.arc(puffs[i][0], puffs[i][1], puffs[i][2], 0, Math.PI * 2);
+    g.fill();
+  }
+  var tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  var mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    side: THREE.DoubleSide
+  });
+  var group = new THREE.Group();
+  for (i = 0; i < 18; i++) {
+    var s = 420 + (i % 5) * 180;
+    var plane = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.42), mat);
+    var a = i * 0.51 + 0.15;
+    var rad = 420 + (i % 7) * 140;
+    var elev = 0.08 + (i % 4) * 0.04;
+    plane.position.set(Math.cos(a) * rad, Math.max(70, rad * Math.tan(elev)), Math.sin(a) * rad);
+    plane.rotation.x = -1.15;
+    plane.rotation.z = a * 0.25;
+    plane.renderOrder = 1;
+    group.add(plane);
+  }
+  scene.add(group);
+}
+
+function woodMaterial() {
+  var c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  var g = c.getContext("2d");
+  g.fillStyle = "#8d6438";
+  g.fillRect(0, 0, 64, 64);
+  var y;
+  for (y = 0; y < 64; y += 3) {
+    g.strokeStyle = y % 6 === 0 ? "rgba(62,34,14,0.4)" : "rgba(176,124,70,0.28)";
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(64, y + 1);
+    g.stroke();
+  }
+  return new THREE.MeshStandardMaterial({ map: canvasTex(c, false), roughness: 0.86, metalness: 0.02 });
+}
+
+function decalRec(part, built) {
+  if (!part.decal || !built || !built.decals) return null;
+  var name = part.decal.name || "";
+  var img = built.decals[name] || built.decals[name.split("/").pop()];
+  if (img) return img;
+  var keys = Object.keys(built.decals);
+  var i;
+  for (i = 0; i < keys.length; i++) {
+    if (name && (name.indexOf(keys[i]) >= 0 || keys[i].indexOf(name) >= 0)) return built.decals[keys[i]];
+  }
+  return null;
+}
+
+/* Paint and decals come from the OpenRocket file. Cylinder v=1 is the
+   forward end, which is decal v=0, so the canvas is drawn top-first. */
+function orkMap(part, built) {
+  var img = decalRec(part, built);
+  if (!img) return null;
+  var w = 128;
+  var h = 512;
+  var c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  var g = c.getContext("2d");
+  var rgb = part.albedo || [0.8, 0.8, 0.8];
+  g.fillStyle = "rgb(" + Math.round(rgb[0] * 255) + "," + Math.round(rgb[1] * 255) + "," + Math.round(rgb[2] * 255) + ")";
+  g.fillRect(0, 0, w, h);
+  var pix = g.getImageData(0, 0, w, h);
+  var data = pix.data;
+  var du = part.decal;
+  var y, x, o, v, ty, tx, px, py, s, a;
+  for (y = 0; y < h; y++) {
+    v = y / (h - 1);
+    ty = v * (du.scaleY || 1) + (du.offsetY || 0);
+    var rowOk = true;
+    if (du.edge === "repeat") ty = ty - Math.floor(ty);
+    else if (ty < 0 || ty > 1) rowOk = false;
+    py = rowOk ? Math.max(0, Math.min(img.h - 1, Math.floor(ty * (img.h - 1)))) : 0;
+    if (!rowOk) continue;
+    for (x = 0; x < w; x++) {
+      tx = (x / (w - 1)) * (du.scaleX || 1) + (du.offsetX || 0);
+      if (du.edge === "repeat") tx = tx - Math.floor(tx);
+      else if (tx < 0 || tx > 1) continue;
+      px = Math.max(0, Math.min(img.w - 1, Math.floor(tx * (img.w - 1))));
+      s = (py * img.w + px) * 4;
+      a = img.data[s + 3] / 255;
+      if (a < 0.08) continue;
+      o = (y * w + x) * 4;
+      data[o] = img.data[s] * a + data[o] * (1 - a);
+      data[o + 1] = img.data[s + 1] * a + data[o + 1] * (1 - a);
+      data[o + 2] = img.data[s + 2] * a + data[o + 2] * (1 - a);
+    }
+  }
+  g.putImageData(pix, 0, 0);
+  var tex = canvasTex(c, false);
+  tex.wrapS = du.edge === "repeat" ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  tex.wrapT = tex.wrapS;
+  return tex;
+}
+
+function stdMat(part, selected, built) {
+  var albedo = part.albedo || [0.7, 0.7, 0.7];
+  var rough = part.rough == null ? 0.45 : part.rough;
+  var shine = part.shine == null ? 0.2 : part.shine;
+  var metal = part.id === "motor" || part.id === "nozzle";
+  var hasDecal = !!(part.decal && decalRec(part, built));
+  var mat = new THREE.MeshStandardMaterial({
+    color: hasDecal ? new THREE.Color(1, 1, 1) : colorOf(albedo),
+    map: hasDecal ? orkMap(part, built) : null,
+    roughness: metal ? Math.min(rough, 0.42) : rough,
+    metalness: metal ? Math.max(0.55, shine) : (shine > 0.6 ? 0.08 : 0.02),
     side: part.kind === "fin" ? THREE.DoubleSide : THREE.FrontSide
   });
+  if (selected && part.id === selected) mat.emissive = new THREE.Color(0.05, 0.16, 0.42);
+  return mat;
+}
+
+function planarUv(geo) {
+  var pos = geo.getAttribute("position");
+  var arr = pos.array;
+  var min = [Infinity, Infinity, Infinity];
+  var max = [-Infinity, -Infinity, -Infinity];
+  var i, k, v;
+  for (i = 0; i < pos.count; i++) {
+    for (k = 0; k < 3; k++) {
+      v = arr[i * 3 + k];
+      if (v < min[k]) min[k] = v;
+      if (v > max[k]) max[k] = v;
+    }
+  }
+  var ext = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+  var axes = [0, 1, 2].sort(function (a, b) { return ext[b] - ext[a]; });
+  var u = axes[0];
+  var t = axes[1];
+  var uv = new Float32Array(pos.count * 2);
+  var su = ext[u] || 1;
+  var st = ext[t] || 1;
+  for (i = 0; i < pos.count; i++) {
+    uv[i * 2] = (arr[i * 3 + u] - min[u]) / su;
+    uv[i * 2 + 1] = (arr[i * 3 + t] - min[t]) / st;
+  }
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
 function disposeGroup(group) {
@@ -245,12 +456,15 @@ function addRevolution(part, selected) {
   var top = y0 >= y1;
   var height = Math.max(1e-4, Math.abs(y0 - y1));
   var geo = new THREE.CylinderGeometry(top ? part.r0 : part.r1, top ? part.r1 : part.r0, height, part.r0 < 1e-4 || part.r1 < 1e-4 ? 20 : 28, 1, false);
-  var mesh = new THREE.Mesh(geo, stdMat(part, selected));
+  var mesh = new THREE.Mesh(geo, stdMat(part, selected, meshBuilt));
   mesh.position.y = (y0 + y1) / 2;
   return mesh;
 }
 
+var meshBuilt = null;
+
 function buildAirframe(built, selected) {
+  meshBuilt = built;
   disposeGroup(noseAir);
   disposeGroup(bodyAir);
   built.parts.forEach(function (part) {
@@ -261,19 +475,20 @@ function buildAirframe(built, selected) {
     } else if (part.kind === "disk") {
       var geo = new THREE.CircleGeometry(Math.max(1e-4, part.r), 24);
       geo.rotateX(part.ny < 0 ? Math.PI / 2 : -Math.PI / 2);
-      mesh = new THREE.Mesh(geo, stdMat(part, selected));
+      mesh = new THREE.Mesh(geo, stdMat(part, selected, built));
       mesh.position.y = part.y;
     } else if (part.kind === "fin" && part.mesh && part.mesh.length) {
       var fin = new THREE.BufferGeometry();
       fin.setAttribute("position", new THREE.Float32BufferAttribute(part.mesh, 3));
       fin.computeVertexNormals();
-      mesh = new THREE.Mesh(fin, stdMat(part, selected));
+      planarUv(fin);
+      mesh = new THREE.Mesh(fin, stdMat(part, selected, built));
     } else if (part.kind === "offset-cylinder") {
       var yA = -part.x0 + part.cg;
       var yB = -part.x1 + part.cg;
       var h = Math.max(1e-4, Math.abs(yA - yB));
       var tube = new THREE.CylinderGeometry(part.radius, part.radius, h, 16, 1, true);
-      mesh = new THREE.Mesh(tube, stdMat(part, selected));
+      mesh = new THREE.Mesh(tube, stdMat(part, selected, built));
       mesh.position.set(part.ox, (yA + yB) / 2, part.oz);
     }
     if (!mesh) return;
@@ -552,7 +767,8 @@ function updateFlame(built, view, dt) {
     if (share < 0.15 || slot >= flameSlots.length) return;
     var local = new THREE.Vector3(flame.ox || 0, -flame.x + built.cg, flame.oz || 0);
     bodyGroup.localToWorld(local);
-    var length = share * 0.03;
+    /* 0.018 m per newton: a C6 spike (~14 N) stays about 25 cm, inside the fin span. */
+    var length = share * 0.018;
     var visibleW = Math.max(flame.radius * 2.2, length * 0.2);
     var quadW = visibleW / 0.5;
     var prof = flame.profile || Ogive.flameProfile({});
@@ -783,9 +999,27 @@ function poseCloth(anchor, open) {
 }
 
 function stepCloth(anchor, open, windX, dt) {
-  if (!cloth.ready) poseCloth(anchor, Math.max(open, 0.2));
-  var jump = Math.hypot(anchor.x - cloth.anchor.x, anchor.y - cloth.anchor.y, anchor.z - cloth.anchor.z);
-  if (jump > 1.2) poseCloth(anchor, Math.max(open, 0.2));
+  /* The shroud knot is tied to the payload. Move the cloth with that knot
+     before the Verlet step, or a fast descent leaves the crown in the sky
+     and draws one endless line. */
+  if (!cloth.ready) poseCloth(anchor, Math.max(open, 0.55));
+  var dx = anchor.x - cloth.anchor.x;
+  var dy = anchor.y - cloth.anchor.y;
+  var dz = anchor.z - cloth.anchor.z;
+  var i;
+  if (dx || dy || dz) {
+    for (i = 0; i < cloth.points.length; i++) {
+      var p = cloth.points[i];
+      p.x += dx; p.y += dy; p.z += dz;
+      p.px += dx; p.py += dy; p.pz += dz;
+    }
+    cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
+  }
+  var crown = cloth.points[0];
+  var reach = cloth.line + cloth.diameter * 0.75;
+  if (Math.hypot(crown.x - anchor.x, crown.y - anchor.y, crown.z - anchor.z) > reach) {
+    poseCloth(anchor, Math.max(open, 0.55));
+  }
   var sub = 3;
   var h = Math.min(0.02, dt / sub);
   var scale = 0.22 + 0.78 * Math.max(0, Math.min(1, open));
@@ -801,10 +1035,6 @@ function stepCloth(anchor, open, windX, dt) {
       var ax = (windX - vx) * 1.6;
       var ay = -9.8 + (0 - vy) * 1.2;
       var az = (0 - vz) * 1.6;
-      if (i < 1 + cloth.gores * cloth.radial) {
-        var lift = (anchor.y + cloth.line * scale + cloth.diameter * 0.2 * scale - p.y) * 6;
-        ay += lift;
-      }
       var nx = p.x + (p.x - p.px) + ax * h * h;
       var ny = p.y + (p.y - p.py) + ay * h * h;
       var nz = p.z + (p.z - p.pz) + az * h * h;
@@ -815,7 +1045,7 @@ function stepCloth(anchor, open, windX, dt) {
     cloth.points[cloth.anchorI].y = anchor.y;
     cloth.points[cloth.anchorI].z = anchor.z;
     var pass;
-    for (pass = 0; pass < 4; pass++) {
+    for (pass = 0; pass < 8; pass++) {
       cloth.links.forEach(function (link) {
         var p = cloth.points[link[0]];
         var q = cloth.points[link[1]];
@@ -840,6 +1070,48 @@ function stepCloth(anchor, open, windX, dt) {
       cloth.points[cloth.anchorI].y = anchor.y;
       cloth.points[cloth.anchorI].z = anchor.z;
     }
+    /* Pull the cloth back toward a dome. The crown stays the highest
+       point, so a seam cannot run off above the canopy. */
+    var span = cloth.diameter * 0.37 * scale;
+    var domeH = cloth.diameter * 0.34 * scale;
+    var lineH = cloth.line * scale;
+    function domeAt(x, y, z) { return { x: x, y: y, z: z }; }
+    var crownG = domeAt(anchor.x + windX * 0.02, anchor.y + lineH + domeH, anchor.z);
+    cloth.points[0].x = crownG.x;
+    cloth.points[0].y = crownG.y;
+    cloth.points[0].z = crownG.z;
+    var gg;
+    for (gg = 0; gg < cloth.gores; gg++) {
+      var ang = gg / cloth.gores * Math.PI * 2;
+      var rr;
+      for (rr = 1; rr <= cloth.radial; rr++) {
+        var u = rr / cloth.radial;
+        var a = u * Math.PI * 0.5;
+        var goal = domeAt(
+          anchor.x + Math.cos(ang) * span * Math.sin(a) + windX * 0.03 * u,
+          anchor.y + lineH + domeH * Math.cos(a),
+          anchor.z + Math.sin(ang) * span * Math.sin(a)
+        );
+        var cp = cloth.points[cloth.idx(gg, rr)];
+        cp.x += (goal.x - cp.x) * 0.45;
+        cp.y += (goal.y - cp.y) * 0.45;
+        cp.z += (goal.z - cp.z) * 0.45;
+      }
+      var skirt = cloth.points[cloth.idx(gg, cloth.radial)];
+      for (var ss = 1; ss < cloth.shroudN; ss++) {
+        var t = ss / cloth.shroudN;
+        var spn = cloth.points[cloth.shroudIdx(gg, ss)];
+        var gx = skirt.x + (anchor.x - skirt.x) * t;
+        var gy = skirt.y + (anchor.y - skirt.y) * t;
+        var gz = skirt.z + (anchor.z - skirt.z) * t;
+        spn.x += (gx - spn.x) * 0.65;
+        spn.y += (gy - spn.y) * 0.65;
+        spn.z += (gz - spn.z) * 0.65;
+      }
+    }
+    cloth.points[cloth.anchorI].x = anchor.x;
+    cloth.points[cloth.anchorI].y = anchor.y;
+    cloth.points[cloth.anchorI].z = anchor.z;
   }
   cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
   var pos = clothMesh.geometry.attributes.position.array;
@@ -954,6 +1226,71 @@ function stepCord(a, b, dt) {
   cordLine.visible = true;
 }
 
+var terrainField = null;
+
+/* Height of the mesh triangle under (x, z). Outside the map this is 0.
+   The rocket sits on this, and the camera stays a fixed clearance above it. */
+function groundAt(x, z) {
+  var f = terrainField;
+  if (!f) return 0;
+  if (x < f.minX || x > f.maxX || z < f.minZ || z > f.maxZ) return 0;
+  var ix = Math.floor((x - f.minX) / f.cell);
+  var iz = Math.floor((z - f.minZ) / f.cell);
+  var best = -1e9;
+  var hit = false;
+  var dx, dz, cx, cz, k, s, e, t, h;
+  for (dz = -1; dz <= 1; dz++) {
+    cz = iz + dz;
+    if (cz < 0 || cz >= f.nz) continue;
+    for (dx = -1; dx <= 1; dx++) {
+      cx = ix + dx;
+      if (cx < 0 || cx >= f.nx) continue;
+      k = cz * f.nx + cx;
+      s = f.start[k];
+      e = f.start[k + 1];
+      for (t = s; t < e; t++) {
+        h = triHeight(f, f.list[t], x, z);
+        if (h == null) continue;
+        hit = true;
+        if (h > best) best = h;
+      }
+    }
+  }
+  return hit ? best : 0;
+}
+
+function seatY(x, z, simY) {
+  return simY + groundAt(x, z) + (terrainField ? 0.04 : 0);
+}
+
+function groundCeiling(x, z) {
+  if (!terrainField) return 0.16;
+  return groundAt(x, z) + 0.45;
+}
+
+/* Heights at ±span. The normal is Z×X so +Y stays up.
+   Check: a rise toward +X gives a normal with x < 0. */
+function slopeNormal(yPx, yMx, yPz, yMz, span) {
+  var n = new THREE.Vector3(-(yPx - yMx), span * 2, -(yPz - yMz));
+  if (n.lengthSq() < 1e-10) return UP.clone();
+  n.normalize();
+  if (n.y < 0) n.negate();
+  return n;
+}
+
+/* The board lies on the ground. The launch rod keeps its own upright axis. */
+function seatPad(x, z) {
+  var span = 0.1;
+  var yPx = groundAt(x + span, z);
+  var yMx = groundAt(x - span, z);
+  var yPz = groundAt(x, z + span);
+  var yMz = groundAt(x, z - span);
+  var normal = slopeNormal(yPx, yMx, yPz, yMz, span);
+  var top = new THREE.Vector3(x, groundAt(x, z) + 0.032, z);
+  pad.quaternion.setFromUnitVectors(UP, normal);
+  pad.position.copy(top).addScaledVector(normal, -0.008);
+}
+
 function placeCamera(orbit, look, dist) {
   var cp = Math.cos(orbit.pitch);
   var sp = Math.sin(orbit.pitch);
@@ -962,7 +1299,11 @@ function placeCamera(orbit, look, dist) {
     look.y + dist * sp,
     look.z + dist * cp * Math.cos(orbit.yaw)
   );
-  if (camera.position.y < 0.16) camera.position.y = 0.16;
+  var floorY = groundCeiling(camera.position.x, camera.position.z);
+  if (camera.position.y < floorY) camera.position.y = floorY;
+  camera.near = Math.max(0.03, Math.min(2, dist * 0.02));
+  camera.far = 16000;
+  camera.updateProjectionMatrix();
   camera.up.copy(UP);
   camera.lookAt(look);
 }
@@ -981,7 +1322,8 @@ function sync(st) {
 
   var split = (view.separated || 0) > 0.5 && isFinite(view.noseX) && isFinite(view.bodyX);
   if (!split) {
-    var parked = new THREE.Vector3(view.downrange || 0, -built.groundY, 0);
+    var gx = view.downrange || 0;
+    var parked = new THREE.Vector3(gx, seatY(gx, 0, -built.groundY), 0);
     var yaw = -(view.theta || 0);
     noseGroup.position.copy(parked);
     bodyGroup.position.copy(parked);
@@ -993,7 +1335,7 @@ function sync(st) {
       var s = Math.sin(theta || 0);
       var c = Math.cos(theta || 0);
       group.rotation.set(0, 0, -(theta || 0));
-      group.position.set(wx - cmY * s, wz - cmY * c, 0);
+      group.position.set(wx - cmY * s, seatY(wx, 0, wz - cmY * c), 0);
     }
     placeSection(noseGroup, view.noseX, view.noseZ, view.noseTheta, view.noseCg);
     placeSection(bodyGroup, view.bodyX, view.bodyZ, view.bodyTheta, view.bodyCg);
@@ -1012,15 +1354,12 @@ function sync(st) {
     return p;
   }
   var jointY = -((view.noseEnd || built.noseEnd || 0)) + built.cg;
+  /* The screw eye is the aft face of the nose. A chute packed in the nose
+     ties there, and so does the shock cord. A body-mounted chute ties to
+     the mouth of the tube. */
   var anchorGroup = noseGroup;
-  var anchorY = built.cg;
-  if (split && view.chuteOnNose) {
-    anchorGroup = noseGroup;
-    anchorY = jointY;
-  } else if (split) {
-    anchorGroup = bodyGroup;
-    anchorY = jointY;
-  }
+  var anchorY = jointY;
+  if (split && !view.chuteOnNose) anchorGroup = bodyGroup;
   if (built.canopy && built.canopy.open > 0.03) {
     ensureCloth(built.canopy);
     stepCloth(pointOn(anchorGroup, anchorY), built.canopy.open, view.wind || 0, dt);
@@ -1038,18 +1377,20 @@ function sync(st) {
 
   if (built.rod) {
     var axis = new THREE.Vector3(built.rod.axis[0], built.rod.axis[1], built.rod.axis[2]).normalize();
-    var base = new THREE.Vector3(
-      built.rod.base[0] + (built.downrange || 0),
-      built.rod.base[1] - built.groundY,
-      built.rod.base[2]
-    );
+    var rx = built.rod.base[0] + (built.downrange || 0);
+    var rz = built.rod.base[2];
+    padSite.x = rx;
+    padSite.z = rz;
+    var base = new THREE.Vector3(rx, seatY(rx, rz, built.rod.base[1] - built.groundY), rz);
     rodMesh.position.copy(base).addScaledVector(axis, built.rod.length / 2);
+    /* axis is the rail from the file. Angle 0 keeps it world-up, not on the slope. */
     rodMesh.quaternion.setFromUnitVectors(UP, axis);
     rodMesh.scale.set(built.rod.radius, built.rod.length, built.rod.radius);
     rodMesh.visible = true;
   } else {
     rodMesh.visible = false;
   }
+  seatPad(padSite.x, padSite.z);
 
   var look;
   var extra = Math.min(40, Math.max(0, (view.altitude || 0) - 1.2) * 0.11);
@@ -1060,7 +1401,8 @@ function sync(st) {
       0
     );
   } else {
-    look = new THREE.Vector3((view.noseX + view.bodyX) / 2, (view.noseZ + view.bodyZ) / 2, 0);
+    var mx = (view.noseX + view.bodyX) / 2;
+    look = new THREE.Vector3(mx, (view.noseZ + view.bodyZ) / 2 + groundAt(mx, 0), 0);
     extra += Math.hypot(view.noseX - view.bodyX, view.noseZ - view.bodyZ) * 0.7;
   }
   var dist = st.orbit.dist + extra;
@@ -1069,6 +1411,14 @@ function sync(st) {
   sun.position.copy(bodyGroup.position).addScaledVector(skyMat.uniforms.uSun.value, 36);
   sun.target.position.copy(look);
   sun.target.updateMatrixWorld();
+  var span = Math.max(4, Math.min(70, dist * 0.75));
+  sun.shadow.camera.left = -span;
+  sun.shadow.camera.right = span;
+  sun.shadow.camera.top = span;
+  sun.shadow.camera.bottom = -span;
+  sun.shadow.camera.near = 0.4;
+  sun.shadow.camera.far = 48 + span * 2.4;
+  sun.shadow.camera.updateProjectionMatrix();
 
   var samples = st.flight && st.flight.samples ? st.flight.samples : [];
   var pts = [];
@@ -1076,7 +1426,7 @@ function sync(st) {
   for (var i = 0; i < samples.length; i += stride) {
     var s = samples[i];
     if (s.t > st.playTime + 1e-3) break;
-    pts.push(s.x, s.z - built.contactY, 0);
+    pts.push(s.x, s.z - built.contactY + groundAt(s.x, 0), 0);
   }
   if (pts.length >= 6) {
     trailGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
@@ -1102,6 +1452,238 @@ function loop() {
 var creditEl = document.getElementById("site-credit");
 if (creditEl) creditEl.textContent = "";
 
+function terrainMaterial(edge) {
+  var mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
+  mat.onBeforeCompile = function (shader) {
+    shader.uniforms.uEdge = { value: edge };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vSlope;\nvarying vec3 vObj;")
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvSlope = normalize(objectNormal).y;\nvObj = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", [
+        "#include <common>",
+        "varying float vSlope;",
+        "varying vec3 vObj;",
+        "uniform float uEdge;",
+        "float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
+        "float tNoise(vec2 p) {",
+        "  vec2 i = floor(p); vec2 f = fract(p);",
+        "  f = f * f * (3.0 - 2.0 * f);",
+        "  float a = tHash(i); float b = tHash(i + vec2(1.0, 0.0));",
+        "  float c = tHash(i + vec2(0.0, 1.0)); float d = tHash(i + vec2(1.0, 1.0));",
+        "  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);",
+        "}"
+      ].join("\n"))
+      .replace("#include <color_fragment>", [
+        "#include <color_fragment>",
+        "float slope = clamp(vSlope, 0.0, 1.0);",
+        "float rock = smoothstep(0.92, 0.58, slope);",
+        "float high = smoothstep(4.0, 26.0, vObj.y);",
+        "vec2 xz = vObj.xz;",
+        "float nL = tNoise(xz * 0.018);",
+        "float n = tNoise(xz * 0.22);",
+        "float n2 = tNoise(xz * 1.1);",
+        "vec3 grass = mix(vec3(0.22, 0.36, 0.13), vec3(0.48, 0.54, 0.22), n * 0.7 + nL * 0.3);",
+        "vec3 dirt = vec3(0.46, 0.35, 0.20);",
+        "vec3 stone = mix(vec3(0.40, 0.35, 0.30), vec3(0.62, 0.56, 0.48), n2);",
+        "vec3 col = mix(grass, dirt, smoothstep(0.97, 0.72, slope) * 0.5);",
+        "col = mix(col, stone, clamp(rock * 0.92 + high * 0.7, 0.0, 1.0));",
+        "col *= 0.9 + 0.12 * n2;",
+        "diffuseColor.rgb *= col;",
+        "float edgeMix = smoothstep(uEdge, uEdge * 0.58, length(vObj.xz));",
+        "diffuseColor.rgb = mix(vec3(0.765, 0.831, 0.894), diffuseColor.rgb, edgeMix);"
+      ].join("\n"));
+  };
+  return mat;
+}
+
+/* The bin is already in meters, with a flat shelf at its own origin.
+   Move the bbox center to the world origin, stretch the ground, and
+   soften the slopes. Normals use the inverse scale so lighting matches. */
+function fitTerrain(pos, nor, nv, xzS, yS) {
+  var i, x, y, z, dx, dz, d;
+  var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  for (i = 0; i < nv; i++) {
+    x = pos[i * 3];
+    z = pos[i * 3 + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  var cx = (minX + maxX) * 0.5;
+  var cz = (minZ + maxZ) * 0.5;
+  var yFoot = 0;
+  var bestD = 1e9;
+  for (i = 0; i < nv; i++) {
+    dx = pos[i * 3] - cx;
+    dz = pos[i * 3 + 2] - cz;
+    d = dx * dx + dz * dz;
+    if (d < bestD) { bestD = d; yFoot = pos[i * 3 + 1]; }
+  }
+  var nx, ny, nz, len;
+  for (i = 0; i < nv; i++) {
+    x = (pos[i * 3] - cx) * xzS;
+    y = (pos[i * 3 + 1] - yFoot) * yS;
+    z = (pos[i * 3 + 2] - cz) * xzS;
+    pos[i * 3] = x;
+    pos[i * 3 + 1] = y;
+    pos[i * 3 + 2] = z;
+    nx = nor[i * 3] / xzS;
+    ny = nor[i * 3 + 1] / yS;
+    nz = nor[i * 3 + 2] / xzS;
+    len = Math.hypot(nx, ny, nz) || 1;
+    nor[i * 3] = nx / len;
+    nor[i * 3 + 1] = ny / len;
+    nor[i * 3 + 2] = nz / len;
+  }
+}
+
+function triHeight(f, tri, x, z) {
+  var pos = f.pos;
+  var ind = f.ind;
+  var ia = ind[tri] * 3;
+  var ib = ind[tri + 1] * 3;
+  var ic = ind[tri + 2] * 3;
+  var ax = pos[ia], ay = pos[ia + 1], az = pos[ia + 2];
+  var bx = pos[ib], by = pos[ib + 1], bz = pos[ib + 2];
+  var cx = pos[ic], cy = pos[ic + 1], cz = pos[ic + 2];
+  var denom = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+  if (denom > -1e-8 && denom < 1e-8) return null;
+  var w0 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / denom;
+  var w1 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / denom;
+  var w2 = 1 - w0 - w1;
+  if (w0 < -1e-3 || w1 < -1e-3 || w2 < -1e-3) return null;
+  return w0 * ay + w1 * by + w2 * cy;
+}
+
+/* Grid of triangle ids. groundAt asks the triangles under that (x, z)
+   instead of a coarse sample, so a peak is not averaged away. */
+function buildHeightfield(pos, ind) {
+  var n = pos.length / 3;
+  var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9, maxY = -1e9;
+  var i, x, y, z;
+  for (i = 0; i < n; i++) {
+    x = pos[i * 3];
+    y = pos[i * 3 + 1];
+    z = pos[i * 3 + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  var cell = 8;
+  var nx = Math.max(2, Math.ceil((maxX - minX) / cell) + 1);
+  var nz = Math.max(2, Math.ceil((maxZ - minZ) / cell) + 1);
+  var ncell = nx * nz;
+  var counts = new Uint32Array(ncell);
+  function cover(tri, passList) {
+    var ia = ind[tri] * 3;
+    var ib = ind[tri + 1] * 3;
+    var ic = ind[tri + 2] * 3;
+    var ax = pos[ia], az = pos[ia + 2];
+    var bx = pos[ib], bz = pos[ib + 2];
+    var cx = pos[ic], cz = pos[ic + 2];
+    var minTX = ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx);
+    var maxTX = ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx);
+    var minTZ = az < bz ? (az < cz ? az : cz) : (bz < cz ? bz : cz);
+    var maxTZ = az > bz ? (az > cz ? az : cz) : (bz > cz ? bz : cz);
+    var ix0 = Math.floor((minTX - minX) / cell);
+    var ix1 = Math.floor((maxTX - minX) / cell);
+    var iz0 = Math.floor((minTZ - minZ) / cell);
+    var iz1 = Math.floor((maxTZ - minZ) / cell);
+    if (ix0 < 0) ix0 = 0;
+    if (iz0 < 0) iz0 = 0;
+    if (ix1 >= nx) ix1 = nx - 1;
+    if (iz1 >= nz) iz1 = nz - 1;
+    if (ix1 - ix0 > 12 || iz1 - iz0 > 12) {
+      ix0 = ix1 = Math.max(0, Math.min(nx - 1, Math.floor(((ax + bx + cx) / 3 - minX) / cell)));
+      iz0 = iz1 = Math.max(0, Math.min(nz - 1, Math.floor(((az + bz + cz) / 3 - minZ) / cell)));
+    }
+    var ix, iz, k;
+    for (iz = iz0; iz <= iz1; iz++) {
+      for (ix = ix0; ix <= ix1; ix++) {
+        k = iz * nx + ix;
+        if (passList) passList[cursor[k]++] = tri;
+        else counts[k]++;
+      }
+    }
+  }
+  var tri;
+  for (tri = 0; tri < ind.length; tri += 3) cover(tri, null);
+  var start = new Uint32Array(ncell + 1);
+  var k;
+  for (k = 0; k < ncell; k++) start[k + 1] = start[k] + counts[k];
+  var list = new Uint32Array(start[ncell]);
+  var cursor = new Uint32Array(start);
+  for (tri = 0; tri < ind.length; tri += 3) cover(tri, list);
+  return {
+    minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ,
+    minY: minY, maxY: maxY,
+    cell: cell, nx: nx, nz: nz,
+    pos: pos, ind: ind, list: list, start: start,
+    half: Math.min(maxX - minX, maxZ - minZ) * 0.5
+  };
+}
+
+function loadSite() {
+  fetch("examples/site/site.json", { cache: "no-store" }).then(function (res) {
+    if (!res.ok) throw new Error("no site");
+    return res.json();
+  }).then(function (site) {
+    return fetch(site.file, { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error("no mesh");
+      return res.arrayBuffer();
+    }).then(function (buf) {
+      var head = new DataView(buf);
+      if (head.getUint32(0, true) !== 0x5254474f) throw new Error("bad terrain");
+      var nv = head.getUint32(8, true);
+      var ni = head.getUint32(12, true);
+      var pos = new Float32Array(buf, 16, nv * 3);
+      var nor = new Float32Array(buf, 16 + nv * 12, nv * 3);
+      var ind = new Uint32Array(buf, 16 + nv * 24, ni);
+      var xzS = site.xzScale || 6;
+      var yS = site.yScale || 2;
+      fitTerrain(pos, nor, nv, xzS, yS);
+      terrainField = buildHeightfield(pos, ind);
+      var edge = Math.max(80, terrainField.half * 0.92);
+      scene.fog.near = Math.max(360, terrainField.half * 0.45);
+      scene.fog.far = Math.max(1700, terrainField.half * 1.9);
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+      geo.setIndex(new THREE.BufferAttribute(ind, 1));
+      geo.computeBoundingSphere();
+      var mesh = new THREE.Mesh(geo, terrainMaterial(edge));
+      mesh.position.y = 0;
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+      scene.add(mesh);
+      ground.visible = false;
+      shadowPlane.visible = false;
+      window.OgiveTerrain = {
+        y0: groundAt(0, 0),
+        half: terrainField.half,
+        minY: terrainField.minY,
+        maxY: terrainField.maxY,
+        edge: edge
+      };
+      window.OgiveSiteState = "ready";
+      window.OgiveSiteName = site.name || "";
+      if (window.OgiveApp && window.OgiveApp.frameSite) window.OgiveApp.frameSite();
+      if (creditEl) {
+        creditEl.textContent = site.credit ? (site.name + " · " + site.credit) : (site.name || "");
+      }
+    });
+  }).catch(function (err) {
+    console.error(err);
+    window.OgiveSiteState = "fallback";
+  });
+}
+loadSite();
+
 window.OgiveViewPending = false;
 window.OgiveView = {
   frameOk: frameError === "",
@@ -1115,6 +1697,19 @@ window.OgiveView = {
     var hits = raycaster.intersectObjects(noseAir.children.concat(bodyAir.children), false);
     if (!hits.length) return null;
     return hits[0].object.userData.id || null;
+  },
+  sample: function () {
+    return {
+      camX: camera.position.x,
+      camY: camera.position.y,
+      camZ: camera.position.z,
+      ground: groundAt(camera.position.x, camera.position.z),
+      pad: groundAt(0, 0),
+      bodyY: bodyGroup.position.y,
+      plateX: new THREE.Vector3(1, 0, 0).applyQuaternion(pad.quaternion).x,
+      plateUp: new THREE.Vector3(0, 1, 0).applyQuaternion(pad.quaternion).y,
+      rodUp: rodMesh.quaternion ? new THREE.Vector3(0, 1, 0).applyQuaternion(rodMesh.quaternion).y : 1
+    };
   }
 };
 

@@ -520,27 +520,58 @@ var Ogive = Ogive || {};
       }
       var pass;
       for (pass = 0; pass < 6; pass++) constrainCord();
-      if (n.z < n.pad && t > 0.05) {
-        n.z = n.pad;
-        n.vx = 0;
-        n.vz = 0;
-        n.landed = true;
+      /* A finned tube stands only when it touches already straight, with
+         almost no sideways speed and the cord not pulling off to one side.
+         Anything else falls onto its side, pivoting about the tail. */
+      var lieRadius = Math.max(0.012, analysis.radius || 0.016);
+      function touch(p, other) {
+        if (p.landed || !(p.z < p.pad) || t <= 0.05) return;
+        p.landed = true;
+        p.lie = 0;
+        if (Math.abs(p.theta) > 0.1) p.lie = Math.sign(p.theta);
+        else if (Math.abs(p.vx) > 0.25) p.lie = Math.sign(p.vx) || 1;
+        else if (other && Math.abs(other.x - p.x) > 0.2) p.lie = Math.sign(other.x - p.x) || 1;
+        p.tailX = p.x - Math.sin(p.theta) * p.pad;
+        p.vx = 0;
+        p.vz = 0;
+        if (!p.lie) p.z = p.pad;
       }
-      if (b.z < b.pad && t > 0.05) {
-        b.z = b.pad;
-        b.vx = 0;
-        b.vz = 0;
-        b.landed = true;
+      function tip(p) {
+        if (!p.landed) return;
+        if (!p.lie) {
+          p.z = p.pad;
+          return;
+        }
+        p.theta = easeAngle(p.theta, p.lie * Math.PI * 0.5, dt / 0.28);
+        p.z = Math.max(lieRadius, p.pad * Math.cos(p.theta));
+        p.x = p.tailX + Math.sin(p.theta) * p.pad;
       }
+      function down(p) {
+        return p.landed && (!p.lie || Math.abs(Math.abs(p.theta) - Math.PI * 0.5) < 0.05);
+      }
+      touch(n, b);
+      touch(b, n);
+      tip(n);
+      tip(b);
       var dx = n.x - b.x;
       var dz = n.z - b.z;
       var hang = Math.atan2(dx, dz);
-      if (canopyNow > 0.15 && plan.chuteOnNose) n.theta = easeAngle(n.theta, 0, dt / 0.45);
-      else if (Math.hypot(n.vx, n.vz) > 3) n.theta = easeAngle(n.theta, Math.atan2(n.vx - wind, n.vz), dt / 0.3);
-      else n.theta = easeAngle(n.theta, hang, dt / 0.35);
-      if (canopyNow > 0.15 && !plan.chuteOnNose) b.theta = easeAngle(b.theta, 0, dt / 0.45);
-      else if (Math.hypot(b.vx, b.vz) > 3) b.theta = easeAngle(b.theta, Math.atan2(b.vx - wind, b.vz), dt / 0.3);
-      else b.theta = easeAngle(b.theta, hang, dt / 0.35);
+      /* Under a canopy the shroud knot is up. The other piece hangs from the
+         shock cord, forward end toward the knot, fins down. Once a piece has
+         touched, this no longer holds it upright. */
+      if (!n.landed) {
+        if (canopyNow > 0.15 && plan.chuteOnNose) n.theta = easeAngle(n.theta, 0, dt / 0.45);
+        else if (canopyNow > 0.15 && plan.cord > 0) n.theta = easeAngle(n.theta, hang, dt / 0.45);
+        else if (Math.hypot(n.vx, n.vz) > 3) n.theta = easeAngle(n.theta, Math.atan2(n.vx - wind, n.vz), dt / 0.3);
+        else n.theta = easeAngle(n.theta, hang, dt / 0.35);
+      }
+      if (!b.landed) {
+        if (canopyNow > 0.15 && !plan.chuteOnNose) b.theta = easeAngle(b.theta, 0, dt / 0.45);
+        else if (canopyNow > 0.15 && plan.cord > 0 && plan.chuteOnNose) b.theta = easeAngle(b.theta, hang, dt / 0.45);
+        else if (canopyNow > 0.15 && plan.cord > 0) b.theta = easeAngle(b.theta, 0, dt / 0.45);
+        else if (Math.hypot(b.vx, b.vz) > 3) b.theta = easeAngle(b.theta, Math.atan2(b.vx - wind, b.vz), dt / 0.3);
+        else b.theta = easeAngle(b.theta, hang, dt / 0.35);
+      }
 
       var track = plan.chuteOnNose ? n : b;
       x = track.x;
@@ -557,7 +588,7 @@ var Ogive = Ogive || {};
       if (spB > vmax) { vmax = spB; vmaxT = t; }
       if (z > 5) seenAbove = true;
       phase = "descent";
-      if (n.landed && b.landed) {
+      if (down(n) && down(b)) {
         landed = true;
         phase = "landed";
         events.push({ t: t, name: "landing", detail: Math.abs(x).toFixed(1) + " m downrange" });

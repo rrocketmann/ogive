@@ -446,10 +446,12 @@ var Ogive = Ogive || {};
       };
     }
     var noseEnd = 0;
+    var noseTipX = 0;
     var haveNose = false;
     (rocket.exterior || []).forEach(function (p) {
       if (!haveNose && p.kind === "nosecone") {
-        noseEnd = (p.x || 0) + (p.length || 0);
+        noseTipX = p.x || 0;
+        noseEnd = noseTipX + (p.length || 0);
         haveNose = true;
       }
     });
@@ -467,6 +469,7 @@ var Ogive = Ogive || {};
       plumes: [],
       flames: flames,
       noseEnd: noseEnd,
+      noseTipY: yOf(noseTipX),
       canopy: canopy,
       cg: cg,
       groundY: groundY,

@@ -1,4 +1,7 @@
 .DS_Store
 examples/site/*.ply
 examples/site/*.ply.tmp
+examples/site/strelka/*.webp
+examples/site/strelka/*.ply
+examples/site/strelka/*.ply.tmp
 *.zip
