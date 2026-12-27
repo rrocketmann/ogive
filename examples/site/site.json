@@ -1,0 +1,11 @@
+{
+  "name": "Fountain place, France",
+  "credit": "3ds-scan (Christian Rochner), CC BY 4.0",
+  "source": "https://developer.download.nvidia.com/ProGraphics/nvpro-samples/fountain_place.zip",
+  "file": "examples/site/fountain.ply",
+  "splats": 719722,
+  "scale": 1.0,
+  "upAxis": 1,
+  "upSign": -1.0,
+  "horizontalSpan": 75.37054824829102
+}

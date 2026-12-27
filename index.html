@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ogive</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js",
+      "@mkkellogg/gaussian-splats-3d": "./vendor/gaussian-splats-3d/build/gaussian-splats-3d.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="toolbar">
+    <span class="brand">Ogive</span>
+    <label>Engine
+      <select id="engine">
+        <option value="openrocket" selected>OpenRocket</option>
+        <option value="ogive">Ogive</option>
+      </select>
+    </label>
+    <label>Simulation
+      <select id="sim"></select>
+    </label>
+    <span id="status" class="status"></span>
+    <span class="spacer"></span>
+    <button id="open" type="button">Open</button>
+    <button id="save" type="button">Export image</button>
+    <input id="file" type="file" accept=".ork,.xml,application/zip">
+  </header>
+
+  <div class="workspace">
+    <aside class="panel" id="tree-panel">
+      <div class="identity">
+        <h2 id="rocket-name">No rocket</h2>
+        <p id="rocket-meta"></p>
+      </div>
+      <dl class="stats" id="mass-stats"></dl>
+      <div class="stability">
+        <div class="stability-label"><span>Stability</span><span id="caliber">—</span></div>
+        <div class="track"><div id="caliber-fill"></div><div class="mark" style="left:25%"></div></div>
+      </div>
+      <div id="tree" class="tree"></div>
+    </aside>
+
+    <main class="stage">
+      <canvas id="view"></canvas>
+      <div id="site-credit" class="site-credit"></div>
+      <div class="stage-bar">
+        <span id="hint">Drag to orbit. Scroll to zoom. Click a part.</span>
+        <span id="hud" class="hud"></span>
+      </div>
+    </main>
+
+    <aside class="panel flight-panel">
+      <label class="field">Motor
+        <select id="config"></select>
+      </label>
+      <div class="sliders">
+        <label>Wind <output id="wind-out">0</output> m/s
+          <input id="wind" type="range" min="0" max="12" step="0.1" value="1.5">
+        </label>
+        <label>Rod <output id="rod-out">1.0</output> m
+          <input id="rod" type="range" min="0.2" max="3" step="0.05" value="1">
+        </label>
+        <label>Angle <output id="angle-out">0</output>°
+          <input id="angle" type="range" min="0" max="45" step="0.5" value="0">
+        </label>
+      </div>
+      <div class="readout" id="readout"></div>
+      <div class="transport">
+        <button id="play" type="button">Play</button>
+        <select id="rate">
+          <option value="1">1×</option>
+          <option value="4" selected>4×</option>
+          <option value="16">16×</option>
+        </select>
+        <input id="scrub" type="range" min="0" max="1" step="0.001" value="0">
+      </div>
+      <canvas id="chart"></canvas>
+      <ol id="events" class="events"></ol>
+      <p id="warnings" class="warnings"></p>
+      <p id="engine-note" class="note"></p>
+    </aside>
+  </div>
+
+  <script>window.OgiveViewPending = true;</script>
+  <script src="js/xml.js"></script>
+  <script src="js/zip.js"></script>
+  <script src="js/motors.js"></script>
+  <script src="js/ork.js"></script>
+  <script src="js/aero.js"></script>
+  <script src="js/flight.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/trace.js"></script>
+  <script src="js/app.js"></script>
+  <script type="module" src="js/view.js"></script>
+</body>
+</html>

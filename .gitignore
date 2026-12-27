@@ -1,0 +1,4 @@
+.DS_Store
+examples/site/*.ply
+examples/site/*.ply.tmp
+*.zip
