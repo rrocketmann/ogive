@@ -1,5 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#171c24"/>
-  <path d="M16 4.5c2.15 4.7 5.4 9.15 5.4 13.35 0 2.15-2.4 3.45-5.4 3.45s-5.4-1.3-5.4-3.45C10.6 13.65 13.85 9.2 16 4.5z" fill="#f4f0e8"/>
-  <rect x="13.15" y="17.55" width="5.7" height="1.7" rx="0.45" fill="#e07a3d"/>
+  <rect width="32" height="32" rx="6" fill="#10141a"/>
+  <defs>
+    <clipPath id="nose">
+      <path d="M16 1.4C21.2 8.2 27 15.2 27 22.4V27.6c0 1.7-4.9 3.1-11 3.1S5 29.3 5 27.6V22.4C5 15.2 10.8 8.2 16 1.4z"/>
+    </clipPath>
+  </defs>
+  <path d="M16 1.4C21.2 8.2 27 15.2 27 22.4V27.6c0 1.7-4.9 3.1-11 3.1S5 29.3 5 27.6V22.4C5 15.2 10.8 8.2 16 1.4z" fill="#fff6ea"/>
+  <g clip-path="url(#nose)">
+    <rect x="3" y="19.4" width="26" height="5.2" fill="#ff5a12"/>
+  </g>
 </svg>
