@@ -40,10 +40,10 @@ var renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.82;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.setClearColor(0x8eb6dc, 1);
+renderer.setClearColor(0x6d90b4, 1);
 
 var scene = new THREE.Scene();
 var camera = new THREE.PerspectiveCamera(28, 1, 0.04, 16000);
@@ -93,8 +93,8 @@ var skyMat = new THREE.ShaderMaterial({
     "void main() {",
     "  vec3 dir = normalize(vDir);",
     "  float h = clamp(dir.y * 0.9 + 0.62, 0.0, 1.0);",
-    "  vec3 zenith = vec3(0.20, 0.42, 0.78);",
-    "  vec3 horizon = vec3(0.78, 0.86, 0.93);",
+    "  vec3 zenith = vec3(0.12, 0.28, 0.55);",
+    "  vec3 horizon = vec3(0.55, 0.64, 0.74);",
     "  vec3 col = mix(horizon, zenith, pow(h, 0.55));",
     "  float sun = pow(max(dot(dir, uSun), 0.0), 900.0);",
     "  col += vec3(1.0, 0.92, 0.75) * sun * 1.4;",
@@ -104,7 +104,7 @@ var skyMat = new THREE.ShaderMaterial({
     "  float n2 = fbm(dir * 8.6 + drift.yzx + vec3(4.2, 1.3, 2.2));",
     "  float n = n1 * 0.7 + n2 * 0.3;",
     "  float cloud = smoothstep(0.32, 0.58, n) * smoothstep(0.0, 0.16, dir.y);",
-    "  vec3 cloudCol = mix(vec3(0.78, 0.84, 0.90), vec3(1.0, 0.99, 0.98), smoothstep(0.4, 0.7, n));",
+    "  vec3 cloudCol = mix(vec3(0.58, 0.64, 0.70), vec3(0.82, 0.84, 0.86), smoothstep(0.4, 0.7, n));",
     "  col = mix(col, cloudCol, cloud * 0.95);",
     "  float shade = fbm(dir * 11.0 + vec3(5.0, 1.2, 2.4));",
     "  col *= 1.0 - cloud * shade * 0.22;",
@@ -116,11 +116,10 @@ var sky = new THREE.Mesh(new THREE.SphereGeometry(8000, 40, 24), skyMat);
 sky.renderOrder = -2;
 sky.frustumCulled = false;
 scene.add(sky);
-scene.fog = new THREE.Fog(0xc3d4e4, 520, 1900);
-addCloudLayer();
+scene.fog = new THREE.Fog(0x8aa0b6, 520, 1900);
 
-scene.add(new THREE.HemisphereLight(0xc5d6ee, 0x6b5838, 0.46));
-var sun = new THREE.DirectionalLight(0xfff1d4, 3.15);
+scene.add(new THREE.HemisphereLight(0x9aafc6, 0x4a3c28, 0.26));
+var sun = new THREE.DirectionalLight(0xfff1d4, 1.7);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.camera.near = 1;
@@ -134,14 +133,14 @@ sun.shadow.normalBias = 0.006;
 sun.shadow.radius = 2;
 scene.add(sun);
 scene.add(sun.target);
-var fill = new THREE.DirectionalLight(0x9eb6d6, 0.62);
+var fill = new THREE.DirectionalLight(0x9eb6d6, 0.24);
 fill.position.set(-16, 7, -10);
 scene.add(fill);
-var rim = new THREE.DirectionalLight(0xffdfb0, 0.38);
+var rim = new THREE.DirectionalLight(0xffdfb0, 0.14);
 rim.position.set(6, 5, 18);
 scene.add(rim);
 scene.environment = skyEnv();
-scene.environmentIntensity = 0.62;
+scene.environmentIntensity = 0.32;
 var flameLight = new THREE.PointLight(0xff7a22, 0, 4, 2);
 
 var shadowGeo = new THREE.PlaneGeometry(60, 60);
@@ -347,48 +346,6 @@ function skyEnv() {
   return tex;
 }
 
-function addCloudLayer() {
-  var c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 256;
-  var g = c.getContext("2d");
-  var puffs = [[78, 118, 58], [150, 96, 72], [112, 156, 48], [186, 138, 44], [64, 78, 36]];
-  var i;
-  for (i = 0; i < puffs.length; i++) {
-    var grd = g.createRadialGradient(puffs[i][0], puffs[i][1], 6, puffs[i][0], puffs[i][1], puffs[i][2]);
-    grd.addColorStop(0, "rgba(255,255,255,0.82)");
-    grd.addColorStop(0.55, "rgba(248,250,252,0.28)");
-    grd.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = grd;
-    g.beginPath();
-    g.arc(puffs[i][0], puffs[i][1], puffs[i][2], 0, Math.PI * 2);
-    g.fill();
-  }
-  var tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  var mat = new THREE.MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    depthWrite: false,
-    fog: false,
-    side: THREE.DoubleSide
-  });
-  var group = new THREE.Group();
-  for (i = 0; i < 18; i++) {
-    var s = 420 + (i % 5) * 180;
-    var plane = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.42), mat);
-    var a = i * 0.51 + 0.15;
-    var rad = 420 + (i % 7) * 140;
-    var elev = 0.08 + (i % 4) * 0.04;
-    plane.position.set(Math.cos(a) * rad, Math.max(70, rad * Math.tan(elev)), Math.sin(a) * rad);
-    plane.rotation.x = -1.15;
-    plane.rotation.z = a * 0.25;
-    plane.renderOrder = 1;
-    group.add(plane);
-  }
-  scene.add(group);
-}
-
 function blastMaterial() {
   var c = document.createElement("canvas");
   c.width = 128;
@@ -579,7 +536,20 @@ function buildAirframe(built, selected) {
     mesh.receiveShadow = true;
     mesh.userData.id = part.id || "";
     mesh.renderOrder = 2;
-    (part.section === "nose" ? noseAir : bodyAir).add(mesh);
+    var parent = part.section === "nose" ? noseAir : bodyAir;
+    if (part.kind === "fin" && part.radial) {
+      var radial = part.radial;
+      var root = new THREE.Vector3(radial[0] * (part.bodyR || 0), 0, radial[2] * (part.bodyR || 0));
+      var pivot = new THREE.Group();
+      pivot.position.copy(root);
+      pivot.userData.finPivot = true;
+      pivot.userData.radial = radial;
+      mesh.position.copy(root).multiplyScalar(-1);
+      pivot.add(mesh);
+      parent.add(pivot);
+    } else {
+      parent.add(mesh);
+    }
   });
 }
 
@@ -839,7 +809,11 @@ function updateFlame(built, view, dt) {
   var thrust = view.thrust || 0;
   var flames = built.flames || [];
   bodyGroup.updateMatrixWorld(true);
-  var aft = new THREE.Vector3(0, -1, 0).applyQuaternion(bodyGroup.quaternion);
+  var gp = view.gimbalP || 0;
+  var gy = view.gimbalY || 0;
+  var aft = new THREE.Vector3(-Math.sin(gp), -Math.cos(Math.hypot(gp, gy)), Math.sin(gy));
+  if (aft.lengthSq() < 1e-8) aft.set(0, -1, 0);
+  aft.normalize().applyQuaternion(bodyGroup.quaternion);
   var side = new THREE.Vector3(1, 0, 0).applyQuaternion(bodyGroup.quaternion);
   var up = new THREE.Vector3().crossVectors(aft, side);
   if (up.lengthSq() < 1e-8) up.set(0, 0, 1);
@@ -1119,122 +1093,115 @@ function poseCloth(anchor, open) {
   cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
 }
 
-function stepCloth(anchor, open, windX, dt) {
-  /* The shroud knot is tied to the payload. Move the cloth with that knot
-     before the Verlet step, or a fast descent leaves the crown in the sky
-     and draws one endless line. */
-  if (!cloth.ready) poseCloth(anchor, Math.max(open, 0.55));
-  var dx = anchor.x - cloth.anchor.x;
-  var dy = anchor.y - cloth.anchor.y;
-  var dz = anchor.z - cloth.anchor.z;
+var layN = new THREE.Vector3();
+var layT = new THREE.Vector3();
+var layB = new THREE.Vector3();
+
+/* Landed canopy: a flat disk on the heightfield, downwind of the knot,
+   with the shrouds lying on the surface up to the screw eye. */
+function layCloth(anchor, dt) {
+  groundNormal(anchor.x, anchor.z, layN);
+  /* Beside the pieces, not down the nose, so the fabric does not land on the cone. */
+  layT.set(cloth.asideX == null ? 1 : cloth.asideX, 0, cloth.asideZ || 0);
+  layT.addScaledVector(layN, -layT.dot(layN));
+  if (layT.lengthSq() < 1e-6) layT.set(1, 0, 0).addScaledVector(layN, -layN.x);
+  if (layT.lengthSq() < 1e-6) layT.set(0, 0, 1);
+  layT.normalize();
+  layB.crossVectors(layN, layT).normalize();
+  var span = cloth.diameter * 0.46;
+  var reach = span + 0.18;
+  var cx = anchor.x + layT.x * reach;
+  var cz = anchor.z + layT.z * reach;
+  var blend = 1 - Math.exp(-Math.min(0.05, Math.max(0.008, dt)) * 18);
+  var goals = cloth.flatGoals;
+  if (!goals || goals.length !== cloth.points.length) {
+    goals = [];
+    var gi;
+    for (gi = 0; gi < cloth.points.length; gi++) goals.push({ x: 0, y: 0, z: 0 });
+    cloth.flatGoals = goals;
+  }
+  function onGround(x, z, clearance) {
+    return groundAt(x, z) + clearance;
+  }
+  goals[0].x = cx;
+  goals[0].y = onGround(cx, cz, 0.012);
+  goals[0].z = cz;
+  var g;
+  for (g = 0; g < cloth.gores; g++) {
+    var ang = g / cloth.gores * Math.PI * 2;
+    var cang = Math.cos(ang);
+    var sang = Math.sin(ang);
+    var r;
+    for (r = 1; r <= cloth.radial; r++) {
+      var rr = span * (r / cloth.radial);
+      var x = cx + layT.x * cang * rr + layB.x * sang * rr;
+      var z = cz + layT.z * cang * rr + layB.z * sang * rr;
+      var goal = goals[cloth.idx(g, r)];
+      goal.x = x;
+      goal.y = onGround(x, z, 0.012);
+      goal.z = z;
+    }
+    var skirt = goals[cloth.idx(g, cloth.radial)];
+    var s;
+    for (s = 1; s < cloth.shroudN; s++) {
+      var t = s / cloth.shroudN;
+      var x = skirt.x + (anchor.x - skirt.x) * t;
+      var z = skirt.z + (anchor.z - skirt.z) * t;
+      var y = skirt.y + (anchor.y - skirt.y) * t;
+      var goal = goals[cloth.shroudIdx(g, s)];
+      goal.x = x;
+      goal.y = Math.max(y, onGround(x, z, 0.01));
+      goal.z = z;
+    }
+  }
+  var knot = goals[cloth.anchorI];
+  knot.x = anchor.x;
+  knot.y = anchor.y;
+  knot.z = anchor.z;
   var i;
-  if (dx || dy || dz) {
-    for (i = 0; i < cloth.points.length; i++) {
-      var p = cloth.points[i];
-      p.x += dx; p.y += dy; p.z += dz;
-      p.px += dx; p.py += dy; p.pz += dz;
+  for (i = 0; i < cloth.points.length; i++) {
+    var p = cloth.points[i];
+    var goal = goals[i];
+    if (i === cloth.anchorI) {
+      p.x = goal.x; p.y = goal.y; p.z = goal.z;
+    } else {
+      p.x += (goal.x - p.x) * blend;
+      p.y += (goal.y - p.y) * blend;
+      p.z += (goal.z - p.z) * blend;
+      var floorY = onGround(p.x, p.z, 0.008);
+      if (p.y < floorY) p.y = floorY;
     }
-    cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
+    p.px = p.x; p.py = p.y; p.pz = p.z;
   }
-  var crown = cloth.points[0];
-  var reach = cloth.line + cloth.diameter * 0.75;
-  if (Math.hypot(crown.x - anchor.x, crown.y - anchor.y, crown.z - anchor.z) > reach) {
-    poseCloth(anchor, Math.max(open, 0.55));
+  var pass;
+  var li;
+  for (pass = 0; pass < 3; pass++) {
+    for (li = 0; li < cloth.links.length; li++) {
+      var link = cloth.links[li];
+      var p0 = cloth.points[link[0]];
+      var p1 = cloth.points[link[1]];
+      var mx = (p0.x + p1.x) * 0.5;
+      var my = (p0.y + p1.y) * 0.5;
+      var mz = (p0.z + p1.z) * 0.5;
+      var midFloor = onGround(mx, mz, 0.008);
+      if (my >= midFloor) continue;
+      var lift = midFloor - my;
+      var free0 = link[0] !== cloth.anchorI;
+      var free1 = link[1] !== cloth.anchorI;
+      if (free0 && free1) { p0.y += lift; p1.y += lift; }
+      else if (free0) p0.y += lift * 2;
+      else if (free1) p1.y += lift * 2;
+    }
   }
-  var sub = 3;
-  var h = Math.min(0.02, dt / sub);
-  var scale = 0.22 + 0.78 * Math.max(0, Math.min(1, open));
-  var n;
-  for (n = 0; n < sub; n++) {
-    var i;
-    for (i = 0; i < cloth.points.length; i++) {
-      var p = cloth.points[i];
-      if (p.pin) continue;
-      var vx = (p.x - p.px) / Math.max(h, 1e-4);
-      var vy = (p.y - p.py) / Math.max(h, 1e-4);
-      var vz = (p.z - p.pz) / Math.max(h, 1e-4);
-      var ax = (windX - vx) * 1.6;
-      var ay = -9.8 + (0 - vy) * 1.2;
-      var az = (0 - vz) * 1.6;
-      var nx = p.x + (p.x - p.px) + ax * h * h;
-      var ny = p.y + (p.y - p.py) + ay * h * h;
-      var nz = p.z + (p.z - p.pz) + az * h * h;
-      p.px = p.x; p.py = p.y; p.pz = p.z;
-      p.x = nx; p.y = ny; p.z = nz;
-    }
-    cloth.points[cloth.anchorI].x = anchor.x;
-    cloth.points[cloth.anchorI].y = anchor.y;
-    cloth.points[cloth.anchorI].z = anchor.z;
-    var pass;
-    for (pass = 0; pass < 8; pass++) {
-      cloth.links.forEach(function (link) {
-        var p = cloth.points[link[0]];
-        var q = cloth.points[link[1]];
-        var rest = (link[3] || 0.05) * (link[2] === "shroud" ? 1 : scale);
-        var dx = q.x - p.x;
-        var dy = q.y - p.y;
-        var dz = q.z - p.z;
-        var dist = Math.hypot(dx, dy, dz) || 1e-6;
-        var corr = (dist - rest) / dist;
-        var w1 = p.pin ? 0 : 1;
-        var w2 = q.pin ? 0 : 1;
-        var w = w1 + w2;
-        if (!w) return;
-        p.x += dx * corr * (w1 / w);
-        p.y += dy * corr * (w1 / w);
-        p.z += dz * corr * (w1 / w);
-        q.x -= dx * corr * (w2 / w);
-        q.y -= dy * corr * (w2 / w);
-        q.z -= dz * corr * (w2 / w);
-      });
-      cloth.points[cloth.anchorI].x = anchor.x;
-      cloth.points[cloth.anchorI].y = anchor.y;
-      cloth.points[cloth.anchorI].z = anchor.z;
-    }
-    /* Pull the cloth back toward a dome. The crown stays the highest
-       point, so a seam cannot run off above the canopy. */
-    var span = cloth.diameter * 0.37 * scale;
-    var domeH = cloth.diameter * 0.34 * scale;
-    var lineH = cloth.line * scale;
-    function domeAt(x, y, z) { return { x: x, y: y, z: z }; }
-    var crownG = domeAt(anchor.x + windX * 0.02, anchor.y + lineH + domeH, anchor.z);
-    cloth.points[0].x = crownG.x;
-    cloth.points[0].y = crownG.y;
-    cloth.points[0].z = crownG.z;
-    var gg;
-    for (gg = 0; gg < cloth.gores; gg++) {
-      var ang = gg / cloth.gores * Math.PI * 2;
-      var rr;
-      for (rr = 1; rr <= cloth.radial; rr++) {
-        var u = rr / cloth.radial;
-        var a = u * Math.PI * 0.5;
-        var goal = domeAt(
-          anchor.x + Math.cos(ang) * span * Math.sin(a) + windX * 0.03 * u,
-          anchor.y + lineH + domeH * Math.cos(a),
-          anchor.z + Math.sin(ang) * span * Math.sin(a)
-        );
-        var cp = cloth.points[cloth.idx(gg, rr)];
-        cp.x += (goal.x - cp.x) * 0.45;
-        cp.y += (goal.y - cp.y) * 0.45;
-        cp.z += (goal.z - cp.z) * 0.45;
-      }
-      var skirt = cloth.points[cloth.idx(gg, cloth.radial)];
-      for (var ss = 1; ss < cloth.shroudN; ss++) {
-        var t = ss / cloth.shroudN;
-        var spn = cloth.points[cloth.shroudIdx(gg, ss)];
-        var gx = skirt.x + (anchor.x - skirt.x) * t;
-        var gy = skirt.y + (anchor.y - skirt.y) * t;
-        var gz = skirt.z + (anchor.z - skirt.z) * t;
-        spn.x += (gx - spn.x) * 0.65;
-        spn.y += (gy - spn.y) * 0.65;
-        spn.z += (gz - spn.z) * 0.65;
-      }
-    }
-    cloth.points[cloth.anchorI].x = anchor.x;
-    cloth.points[cloth.anchorI].y = anchor.y;
-    cloth.points[cloth.anchorI].z = anchor.z;
+  for (i = 0; i < cloth.points.length; i++) {
+    var held = cloth.points[i];
+    held.px = held.x; held.py = held.y; held.pz = held.z;
   }
   cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
+}
+
+function commitCloth() {
+  var i;
   var pos = clothMesh.geometry.attributes.position.array;
   for (i = 0; i < cloth.points.length; i++) {
     pos[i * 3] = cloth.points[i].x;
@@ -1276,10 +1243,153 @@ function stepCloth(anchor, open, windX, dt) {
   clothLines.visible = true;
 }
 
+function stepCloth(anchor, open, windX, dt, flat) {
+  /* The shroud knot is tied to the payload. Move the cloth with that knot
+     before the Verlet step, or a fast descent leaves the crown in the sky
+     and draws one endless line. */
+  if (!cloth.ready) poseCloth(anchor, Math.max(open, 0.55));
+  var dx = anchor.x - cloth.anchor.x;
+  var dy = anchor.y - cloth.anchor.y;
+  var dz = anchor.z - cloth.anchor.z;
+  var i;
+  if (dx || dy || dz) {
+    for (i = 0; i < cloth.points.length; i++) {
+      var p = cloth.points[i];
+      p.x += dx; p.y += dy; p.z += dz;
+      p.px += dx; p.py += dy; p.pz += dz;
+    }
+    cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
+  }
+  if (flat) {
+    layCloth(anchor, dt);
+    commitCloth();
+    return;
+  }
+  var crown = cloth.points[0];
+  var reach = cloth.line + cloth.diameter * 0.75;
+  if (Math.hypot(crown.x - anchor.x, crown.y - anchor.y, crown.z - anchor.z) > reach) {
+    poseCloth(anchor, Math.max(open, 0.55));
+  }
+  var sub = 3;
+  var h = Math.min(0.02, dt / sub);
+  var scale = 0.22 + 0.78 * Math.max(0, Math.min(1, open));
+  /* Full lean near 9 m/s. The offset stays inside the canopy's own radius,
+     so a gale trails the dome instead of shearing it into a sheet. */
+  var blow = Math.max(-1, Math.min(1, windX / 9));
+  var n;
+  for (n = 0; n < sub; n++) {
+    var i;
+    for (i = 0; i < cloth.points.length; i++) {
+      var p = cloth.points[i];
+      if (p.pin) continue;
+      var vx = (p.x - p.px) / Math.max(h, 1e-4);
+      var vy = (p.y - p.py) / Math.max(h, 1e-4);
+      var vz = (p.z - p.pz) / Math.max(h, 1e-4);
+      var ax = -vx * 0.9 + blow * 3.5;
+      var ay = -3.2 - vy * 0.7;
+      var az = -vz * 0.9;
+      var nx = p.x + (p.x - p.px) + ax * h * h;
+      var ny = p.y + (p.y - p.py) + ay * h * h;
+      var nz = p.z + (p.z - p.pz) + az * h * h;
+      p.px = p.x; p.py = p.y; p.pz = p.z;
+      p.x = nx; p.y = ny; p.z = nz;
+    }
+    cloth.points[cloth.anchorI].x = anchor.x;
+    cloth.points[cloth.anchorI].y = anchor.y;
+    cloth.points[cloth.anchorI].z = anchor.z;
+    var pass;
+    for (pass = 0; pass < 8; pass++) {
+      cloth.links.forEach(function (link) {
+        var p = cloth.points[link[0]];
+        var q = cloth.points[link[1]];
+        var rest = (link[3] || 0.05) * (link[2] === "shroud" ? 1 : scale);
+        var dx = q.x - p.x;
+        var dy = q.y - p.y;
+        var dz = q.z - p.z;
+        var dist = Math.hypot(dx, dy, dz) || 1e-6;
+        var corr = (dist - rest) / dist;
+        var w1 = p.pin ? 0 : 1;
+        var w2 = q.pin ? 0 : 1;
+        var w = w1 + w2;
+        if (!w) return;
+        p.x += dx * corr * (w1 / w);
+        p.y += dy * corr * (w1 / w);
+        p.z += dz * corr * (w1 / w);
+        q.x -= dx * corr * (w2 / w);
+        q.y -= dy * corr * (w2 / w);
+        q.z -= dz * corr * (w2 / w);
+      });
+      cloth.points[cloth.anchorI].x = anchor.x;
+      cloth.points[cloth.anchorI].y = anchor.y;
+      cloth.points[cloth.anchorI].z = anchor.z;
+    }
+    /* Pull the cloth back toward an inflated dome. Wind trails that dome
+       and dips the downwind skirt. The crown stays the highest point, and
+       the pull does not become a velocity, or the next step flings a seam. */
+    var span = cloth.diameter * 0.37 * scale;
+    var domeH = cloth.diameter * 0.34 * scale;
+    var lineH = cloth.line * scale;
+    var trail = span * 0.55 * blow;
+    function settle(p, gx, gy, gz, gain) {
+      p.x += (gx - p.x) * gain;
+      p.y += (gy - p.y) * gain;
+      p.z += (gz - p.z) * gain;
+      p.px += (p.x - p.px) * 0.82;
+      p.py += (p.y - p.py) * 0.82;
+      p.pz += (p.z - p.pz) * 0.82;
+    }
+    var crownP = cloth.points[0];
+    crownP.x = anchor.x + trail * 0.28;
+    crownP.y = anchor.y + lineH + domeH;
+    crownP.z = anchor.z;
+    crownP.px = crownP.x;
+    crownP.py = crownP.y;
+    crownP.pz = crownP.z;
+    var gg;
+    for (gg = 0; gg < cloth.gores; gg++) {
+      var ang = gg / cloth.gores * Math.PI * 2;
+      var along = Math.cos(ang);
+      var rr;
+      for (rr = 1; rr <= cloth.radial; rr++) {
+        var u = rr / cloth.radial;
+        var a = u * Math.PI * 0.5;
+        var dip = Math.max(0, blow * along) * domeH * 0.42 * Math.sin(a);
+        settle(cloth.points[cloth.idx(gg, rr)],
+          anchor.x + along * span * Math.sin(a) + trail * (0.28 + 0.72 * u),
+          anchor.y + lineH + domeH * Math.cos(a) - dip,
+          anchor.z + Math.sin(ang) * span * Math.sin(a),
+          0.62);
+      }
+      var skirt = cloth.points[cloth.idx(gg, cloth.radial)];
+      for (var ss = 1; ss < cloth.shroudN; ss++) {
+        var t = ss / cloth.shroudN;
+        settle(cloth.points[cloth.shroudIdx(gg, ss)],
+          skirt.x + (anchor.x - skirt.x) * t,
+          skirt.y + (anchor.y - skirt.y) * t,
+          skirt.z + (anchor.z - skirt.z) * t,
+          0.85);
+      }
+    }
+    cloth.points[cloth.anchorI].x = anchor.x;
+    cloth.points[cloth.anchorI].y = anchor.y;
+    cloth.points[cloth.anchorI].z = anchor.z;
+  }
+  var limit = cloth.line + cloth.diameter;
+  for (i = 0; i < cloth.points.length; i++) {
+    var stray = cloth.points[i];
+    if (Math.hypot(stray.x - anchor.x, stray.y - anchor.y, stray.z - anchor.z) > limit * 1.35) {
+      poseCloth(anchor, Math.max(open, 0.55));
+      break;
+    }
+  }
+  cloth.anchor = { x: anchor.x, y: anchor.y, z: anchor.z };
+  commitCloth();
+}
+
 var cord = null;
 
 function ensureCord(length) {
-  var n = 8;
+  var n = 14;
   if (cord && Math.abs(cord.length - length) < 1e-3) return;
   if (cordLine) {
     scene.remove(cordLine);
@@ -1293,11 +1403,243 @@ function ensureCord(length) {
   cordLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xf7f4ee }));
   cordLine.frustumCulled = false;
   scene.add(cordLine);
-  cord = { pts: pts, n: n, length: length, rest: length / (n - 1), ready: false };
+  cord = { pts: pts, n: n, length: length, rest: length / (n - 1), ready: false, sideGap: null };
 }
 
-function stepCord(a, b, dt) {
-  if (!cord.ready) {
+/* World XZ of the landed pieces, so the cord can be kept off the airframe.
+   The open end of each tube is inset: the shock cord is tied there. */
+var cordKeep = null;
+
+/* Slack shock cord on the ground. A distance constraint with extra length
+   buckles upward; this lays the spare length in one bow beside the pieces.
+   a is the nose joint and b is the body joint. The cord leaves each open
+   end, then sits on the heightfield. Bow side: chord (1,0) with the canopy
+   toward +Z bows toward -Z. */
+function layCord(a, b, dt) {
+  var clearance = 0.012;
+  var mouth = 0.05;
+  restPlus.set(0, -1, 0).applyQuaternion(noseGroup.quaternion);
+  var ax = restPlus.x;
+  var az = restPlus.z;
+  restPlus.set(0, 1, 0).applyQuaternion(bodyGroup.quaternion);
+  var bx = restPlus.x;
+  var bz = restPlus.z;
+  var dx = b.x - a.x;
+  var dz = b.z - a.z;
+  var horiz = Math.hypot(dx, dz) || 1e-4;
+  var fax = dx / horiz;
+  var faz = dz / horiz;
+  var al = Math.hypot(ax, az);
+  if (al < 1e-4) { ax = fax; az = faz; }
+  else { ax /= al; az /= al; }
+  var bl = Math.hypot(bx, bz);
+  if (bl < 1e-4) { bx = -fax; bz = -faz; }
+  else { bx /= bl; bz /= bl; }
+  var a1x = a.x + ax * mouth;
+  var a1z = a.z + az * mouth;
+  var b1x = b.x + bx * mouth;
+  var b1z = b.z + bz * mouth;
+  var cdx = b1x - a1x;
+  var cdz = b1z - a1z;
+  var chord = Math.hypot(cdx, cdz) || 1e-4;
+  var sx = -cdz / chord;
+  var sz = cdx / chord;
+  if (cloth && cloth.asideX != null) {
+    if (sx * cloth.asideX + sz * cloth.asideZ > 0) { sx = -sx; sz = -sz; }
+  }
+  if (!cord.goals || cord.goals.length !== cord.n) {
+    cord.goals = [];
+    var gi;
+    for (gi = 0; gi < cord.n; gi++) cord.goals.push({ x: 0, y: 0, z: 0 });
+  }
+  /* Finite cylinder, open at the ends. A point past either end is left
+     alone so the cord can leave the screw eye. */
+  function cylinderOut(x, z, ax, az, bx, bz, radius) {
+    var abx = bx - ax;
+    var abz = bz - az;
+    var ab2 = abx * abx + abz * abz;
+    if (ab2 < 1e-8) return null;
+    var t = ((x - ax) * abx + (z - az) * abz) / ab2;
+    if (t < 0 || t > 1) return null;
+    var px = ax + abx * t;
+    var pz = az + abz * t;
+    var ox = x - px;
+    var oz = z - pz;
+    var d = Math.hypot(ox, oz);
+    if (d >= radius) return null;
+    if (d < 1e-5) { ox = sx; oz = sz; d = 1; }
+    return { x: px + ox / d * radius, z: pz + oz / d * radius };
+  }
+  function clearPoint(x, z) {
+    if (!cordKeep) return { x: x, z: z };
+    var hop = 0;
+    while (hop < 5) {
+      var moved = false;
+      var hit = cylinderOut(x, z, cordKeep.nAx, cordKeep.nAz, cordKeep.nBx, cordKeep.nBz, 0.05);
+      if (hit) { x = hit.x; z = hit.z; moved = true; }
+      hit = cylinderOut(x, z, cordKeep.bAx, cordKeep.bAz, cordKeep.bBx, cordKeep.bBz, 0.05);
+      if (hit) { x = hit.x; z = hit.z; moved = true; }
+      if (cloth && cloth.points && cloth.points.length) {
+        var canopyX = cloth.points[0].x;
+        var canopyZ = cloth.points[0].z;
+        var canopyR = cloth.diameter * 0.48;
+        var offX = x - canopyX;
+        var offZ = z - canopyZ;
+        var off = Math.hypot(offX, offZ);
+        if (off < canopyR && off > 1e-6) {
+          x = canopyX + offX / off * canopyR;
+          z = canopyZ + offZ / off * canopyR;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+      hop++;
+    }
+    return { x: x, z: z };
+  }
+  function shape(amp) {
+    var i;
+    for (i = 0; i < cord.n; i++) {
+      var goal = cord.goals[i];
+      if (i === 0) {
+        goal.x = a.x; goal.y = a.y; goal.z = a.z;
+      } else if (i === cord.n - 1) {
+        goal.x = b.x; goal.y = b.y; goal.z = b.z;
+      } else {
+        var t = (i - 1) / (cord.n - 3);
+        var bend = Math.sin(t * Math.PI) * amp;
+        goal.x = a1x + cdx * t + sx * bend;
+        goal.z = a1z + cdz * t + sz * bend;
+        goal.y = groundAt(goal.x, goal.z) + clearance;
+      }
+    }
+    var pass;
+    for (pass = 0; pass < 3; pass++) {
+      for (i = 1; i < cord.n - 1; i++) {
+        var moved = clearPoint(cord.goals[i].x, cord.goals[i].z);
+        cord.goals[i].x = moved.x;
+        cord.goals[i].z = moved.z;
+        cord.goals[i].y = groundAt(moved.x, moved.z) + clearance;
+      }
+      for (i = 0; i < cord.n - 1; i++) {
+        var p0 = cord.goals[i];
+        var p1 = cord.goals[i + 1];
+        var mx = (p0.x + p1.x) * 0.5;
+        var mz = (p0.z + p1.z) * 0.5;
+        var mid = clearPoint(mx, mz);
+        var ddx = mid.x - mx;
+        var ddz = mid.z - mz;
+        if (ddx * ddx + ddz * ddz < 1e-8) continue;
+        if (i > 0) {
+          p0.x += ddx; p0.z += ddz;
+          p0.y = groundAt(p0.x, p0.z) + clearance;
+        }
+        if (i + 1 < cord.n - 1) {
+          p1.x += ddx; p1.z += ddz;
+          p1.y = groundAt(p1.x, p1.z) + clearance;
+        }
+      }
+    }
+    var length = 0;
+    var prevX = cord.goals[0].x;
+    var prevY = cord.goals[0].y;
+    var prevZ = cord.goals[0].z;
+    for (i = 1; i < cord.n; i++) {
+      var g = cord.goals[i];
+      length += Math.hypot(g.x - prevX, g.y - prevY, g.z - prevZ);
+      prevX = g.x; prevY = g.y; prevZ = g.z;
+    }
+    return length;
+  }
+  var lo = 0;
+  var hi = cord.length;
+  var guard = 0;
+  shape(0);
+  if (shape(0) < cord.length) {
+    while (shape(hi) < cord.length && guard < 6) { hi *= 2; guard++; }
+    var k;
+    for (k = 0; k < 12; k++) {
+      var mid = (lo + hi) * 0.5;
+      if (shape(mid) < cord.length) lo = mid;
+      else hi = mid;
+    }
+    shape(hi);
+  }
+  var blend = cord.ready ? (1 - Math.exp(-Math.min(0.05, Math.max(0.008, dt)) * 18)) : 1;
+  var i;
+  for (i = 0; i < cord.n; i++) {
+    var p = cord.pts[i];
+    var goal = cord.goals[i];
+    if (i === 0 || i === cord.n - 1) {
+      p.x = goal.x; p.y = goal.y; p.z = goal.z;
+    } else {
+      p.x += (goal.x - p.x) * blend;
+      p.y += (goal.y - p.y) * blend;
+      p.z += (goal.z - p.z) * blend;
+      var floorY = groundAt(p.x, p.z) + clearance;
+      if (p.y < floorY) p.y = floorY;
+    }
+    p.px = p.x; p.py = p.y; p.pz = p.z;
+  }
+  var pass;
+  var ci;
+  for (pass = 0; pass < 4; pass++) {
+    for (ci = 0; ci < cord.n - 1; ci++) {
+      var cp0 = cord.pts[ci];
+      var cp1 = cord.pts[ci + 1];
+      var mx = (cp0.x + cp1.x) * 0.5;
+      var my = (cp0.y + cp1.y) * 0.5;
+      var mz = (cp0.z + cp1.z) * 0.5;
+      var midFloor = groundAt(mx, mz) + clearance;
+      if (my >= midFloor) continue;
+      var lift = midFloor - my;
+      var free0 = ci > 0;
+      var free1 = ci + 1 < cord.n - 1;
+      if (free0 && free1) { cp0.y += lift; cp1.y += lift; }
+      else if (free0) cp0.y += lift * 2;
+      else if (free1) cp1.y += lift * 2;
+    }
+  }
+  for (i = 0; i < cord.n; i++) {
+    var held = cord.pts[i];
+    held.px = held.x; held.py = held.y; held.pz = held.z;
+  }
+  var side = 1e9;
+  if (cordKeep) {
+    function tubeDist(x, z, ax, az, bx, bz) {
+      var abx = bx - ax;
+      var abz = bz - az;
+      var ab2 = abx * abx + abz * abz;
+      if (ab2 < 1e-8) return 1e9;
+      var t = ((x - ax) * abx + (z - az) * abz) / ab2;
+      if (t < 0 || t > 1) return 1e9;
+      return Math.hypot(x - (ax + abx * t), z - (az + abz * t));
+    }
+    var si;
+    for (si = 0; si < cord.n - 1; si++) {
+      var sp = cord.pts[si];
+      var sq = cord.pts[si + 1];
+      var smx = (sp.x + sq.x) * 0.5;
+      var smz = (sp.z + sq.z) * 0.5;
+      side = Math.min(side,
+        tubeDist(smx, smz, cordKeep.nAx, cordKeep.nAz, cordKeep.nBx, cordKeep.nBz),
+        tubeDist(smx, smz, cordKeep.bAx, cordKeep.bAz, cordKeep.bBx, cordKeep.bBz));
+      if (si > 0) {
+        side = Math.min(side,
+          tubeDist(sp.x, sp.z, cordKeep.nAx, cordKeep.nAz, cordKeep.nBx, cordKeep.nBz),
+          tubeDist(sp.x, sp.z, cordKeep.bAx, cordKeep.bAz, cordKeep.bBx, cordKeep.bBz));
+      }
+    }
+  }
+  cord.sideGap = side > 1e8 ? null : side;
+  cord.ready = true;
+}
+
+function stepCord(a, b, dt, bow, flat) {
+  bow = bow || 0;
+  if (flat) {
+    layCord(a, b, dt);
+  } else if (!cord.ready) {
     for (var i = 0; i < cord.n; i++) {
       var t = i / (cord.n - 1);
       var p = cord.pts[i];
@@ -1308,7 +1650,15 @@ function stepCord(a, b, dt) {
     }
     cord.ready = true;
   }
+  if (!flat) {
+  cord.sideGap = null;
   var h = Math.min(0.02, dt);
+  var dx = b.x - a.x;
+  var dz = b.z - a.z;
+  var horiz = Math.hypot(dx, dz);
+  var sx = 0;
+  var sz = 1;
+  if (horiz > 0.05) { sx = dz / horiz; sz = -dx / horiz; }
   var i;
   for (i = 1; i < cord.n - 1; i++) {
     var p = cord.pts[i];
@@ -1317,6 +1667,16 @@ function stepCord(a, b, dt) {
     var nz = p.z + (p.z - p.pz);
     p.px = p.x; p.py = p.y; p.pz = p.z;
     p.x = nx; p.y = ny; p.z = nz;
+    /* A capped transition hangs with the joint at the top, so a straight
+       cord would run down inside the tube. Bow it out into clear air. */
+    if (bow > 0) {
+      var t = i / (cord.n - 1);
+      var amp = Math.sin(t * Math.PI) * bow;
+      var gx = a.x + dx * t + sx * amp;
+      var gz = a.z + dz * t + sz * amp;
+      p.x += (gx - p.x) * 0.45;
+      p.z += (gz - p.z) * 0.45;
+    }
   }
   cord.pts[0].x = a.x; cord.pts[0].y = a.y; cord.pts[0].z = a.z;
   cord.pts[cord.n - 1].x = b.x; cord.pts[cord.n - 1].y = b.y; cord.pts[cord.n - 1].z = b.z;
@@ -1335,6 +1695,37 @@ function stepCord(a, b, dt) {
     }
     cord.pts[0].x = a.x; cord.pts[0].y = a.y; cord.pts[0].z = a.z;
     cord.pts[cord.n - 1].x = b.x; cord.pts[cord.n - 1].y = b.y; cord.pts[cord.n - 1].z = b.z;
+  }
+  /* The cord drapes on the heightfield. A sag between two ends that are
+     already on the ground used to pass through the hillside. */
+  var clearance = 0.012;
+  var ci;
+  for (ci = 1; ci < cord.n - 1; ci++) {
+    var cp = cord.pts[ci];
+    var floorY = groundAt(cp.x, cp.z) + clearance;
+    if (cp.y < floorY) {
+      cp.y = floorY;
+      if (cp.py < floorY) cp.py = floorY;
+    }
+  }
+  var cpass;
+  for (cpass = 0; cpass < 4; cpass++) {
+    for (ci = 0; ci < cord.n - 1; ci++) {
+      var cp0 = cord.pts[ci];
+      var cp1 = cord.pts[ci + 1];
+      var mx = (cp0.x + cp1.x) * 0.5;
+      var my = (cp0.y + cp1.y) * 0.5;
+      var mz = (cp0.z + cp1.z) * 0.5;
+      var midFloor = groundAt(mx, mz) + clearance;
+      if (my >= midFloor) continue;
+      var lift = midFloor - my;
+      var free0 = ci > 0;
+      var free1 = ci + 1 < cord.n - 1;
+      if (free0 && free1) { cp0.y += lift; cp1.y += lift; }
+      else if (free0) cp0.y += lift * 2;
+      else if (free1) cp1.y += lift * 2;
+    }
+  }
   }
   var arr = cordLine.geometry.attributes.position.array;
   for (i = 0; i < cord.n; i++) {
@@ -1432,6 +1823,104 @@ function groundNormal(x, z, out) {
   var dx = groundAt(x + e, z) - groundAt(x - e, z);
   var dz = groundAt(x, z + e) - groundAt(x, z - e);
   return out.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize();
+}
+
+var restN = new THREE.Vector3();
+var restT = new THREE.Vector3();
+var restA = new THREE.Vector3();
+var restB = new THREE.Vector3();
+var restSide = new THREE.Vector3();
+var restPlus = new THREE.Vector3();
+var restZ = new THREE.Vector3();
+var restMat = new THREE.Matrix4();
+var restHit = new THREE.Vector3();
+
+/* Lay a section on the heightfield. The heading comes from the flight pose.
+   A nearly vertical piece stands on the slope; anything else lies along it.
+   The mesh is not scaled: the ends stay one section-length apart. */
+function restOnTerrain(group, y0, y1) {
+  group.updateMatrixWorld(true);
+  restA.set(0, y0, 0);
+  restB.set(0, y1, 0);
+  group.localToWorld(restA);
+  group.localToWorld(restB);
+  var span = Math.abs(y1 - y0);
+  if (span < 1e-4) return;
+  var hx = restB.x - restA.x;
+  var hz = restB.z - restA.z;
+  var horiz = Math.hypot(hx, hz);
+  var midX = (restA.x + restB.x) * 0.5;
+  var midZ = (restA.z + restB.z) * 0.5;
+  groundNormal(midX, midZ, restN);
+  if (horiz < span * 0.28) {
+    var baseLocal = y0 < y1 ? y0 : y1;
+    var baseX = y0 < y1 ? restA.x : restB.x;
+    var baseZ = y0 < y1 ? restA.z : restB.z;
+    restPlus.copy(restN);
+    if (y1 < y0) restPlus.negate();
+    restSide.set(1, 0, 0).applyQuaternion(group.quaternion);
+    restSide.addScaledVector(restPlus, -restSide.dot(restPlus));
+    if (restSide.lengthSq() < 1e-6) restSide.set(1, 0, 0);
+    restSide.normalize();
+    restZ.crossVectors(restSide, restPlus).normalize();
+    group.quaternion.setFromRotationMatrix(restMat.makeBasis(restSide, restPlus, restZ));
+    var planted = groundAt(baseX, baseZ);
+    restA.set(baseX, planted, baseZ).addScaledVector(restPlus, 0.004);
+    restB.set(0, baseLocal, 0).applyQuaternion(group.quaternion);
+    group.position.copy(restA).sub(restB);
+    return;
+  }
+  restT.set(hx / horiz, 0, hz / horiz);
+  restT.addScaledVector(restN, -restT.dot(restN));
+  if (restT.lengthSq() < 1e-8) return;
+  restT.normalize();
+  var half = span * 0.5;
+  var planeY = groundAt(midX, midZ);
+  restA.set(midX, planeY, midZ).addScaledVector(restT, -half);
+  restB.set(midX, planeY, midZ).addScaledVector(restT, half);
+  restPlus.copy(restB).sub(restA);
+  if (y1 < y0) restPlus.negate();
+  if (restPlus.lengthSq() < 1e-8) return;
+  restPlus.normalize();
+  restSide.set(1, 0, 0).applyQuaternion(group.quaternion);
+  restSide.addScaledVector(restPlus, -restSide.dot(restPlus));
+  if (restSide.lengthSq() < 1e-6) {
+    restSide.set(1, 0, 0).addScaledVector(restPlus, -restPlus.x);
+    if (restSide.lengthSq() < 1e-6) restSide.set(0, 0, 1);
+  }
+  restSide.normalize();
+  restZ.crossVectors(restSide, restPlus).normalize();
+  group.quaternion.setFromRotationMatrix(restMat.makeBasis(restSide, restPlus, restZ));
+  restA.add(restB).multiplyScalar(0.5);
+  restB.set(0, (y0 + y1) * 0.5, 0).applyQuaternion(group.quaternion);
+  group.position.copy(restA).sub(restB);
+}
+
+/* How far the lowest sampled vertex sits above the heightfield.
+   Negative means it is inside the hill. */
+function groundGap(group) {
+  group.updateMatrixWorld(true);
+  var lowest = 1e9;
+  var found = false;
+  group.traverse(function (obj) {
+    if (!obj.isMesh || !obj.geometry || !obj.geometry.attributes.position) return;
+    var pos = obj.geometry.attributes.position;
+    var step = pos.count > 160 ? Math.floor(pos.count / 80) : 1;
+    var i;
+    for (i = 0; i < pos.count; i += step) {
+      restHit.fromBufferAttribute(pos, i);
+      obj.localToWorld(restHit);
+      var gap = restHit.y - groundAt(restHit.x, restHit.z);
+      if (gap < lowest) lowest = gap;
+      found = true;
+    }
+  });
+  return found ? lowest : 0;
+}
+
+function liftToGround(group, gap) {
+  if (gap < 0.008) group.position.y += 0.008 - gap;
+  return gap < 0.008 ? 0.008 : gap;
 }
 
 /* The head stays upright. The shield is seated in the flange, the sleeve
@@ -1538,6 +2027,14 @@ function placeCamera(orbit, look, dist) {
   camera.lookAt(look);
 }
 
+function deflectFins(group, pitch, yaw) {
+  group.traverse(function (obj) {
+    if (!obj.userData || !obj.userData.finPivot) return;
+    var radial = obj.userData.radial;
+    obj.rotation.y = pitch * (radial[2] || 0) - yaw * (radial[0] || 0);
+  });
+}
+
 function sync(st) {
   var view = st.view;
   var built = Ogive.buildScene(st.rocket, view);
@@ -1554,28 +2051,64 @@ function sync(st) {
   var alt = view.altitude || 0;
   var climb = Math.max(0, Math.min(1, alt / 0.7));
   padLift = split ? 0 : STATION_LIFT * (1 - climb) * (1 - climb);
-  if (!split && alt < 0.08 && Math.abs(view.downrange || 0) < 0.2) {
+  if (!split && alt < 0.08 && Math.abs(view.downrange || 0) < 0.2 && Math.abs(view.lateral || 0) < 0.2) {
     stationAt.x = view.downrange || 0;
-    stationAt.z = 0;
+    stationAt.z = view.lateral || 0;
+  }
+  /* Live flight stores a quaternion whose +Y is the nose. The precomputed
+     flight has only theta: rotation.z = -theta tips that nose toward +X. */
+  function setAttitude(group, q, theta) {
+    if (q && isFinite(q.w)) group.quaternion.set(q.x || 0, q.y || 0, q.z || 0, q.w);
+    else group.rotation.set(0, 0, -(theta || 0));
+  }
+  function placeSection(group, wx, wy, wz, q, theta, axialCg) {
+    setAttitude(group, q, theta);
+    var cmY = -(axialCg || 0) + built.cg;
+    var localCg = new THREE.Vector3(0, cmY, 0).applyQuaternion(group.quaternion);
+    group.position.set(
+      wx - localCg.x,
+      seatY(wx, wy, wz - localCg.y),
+      wy - localCg.z
+    );
   }
   if (!split) {
     var gx = view.downrange || 0;
-    var parked = new THREE.Vector3(gx, seatY(gx, 0, -built.groundY), 0);
-    var yaw = -(view.theta || 0);
+    var gz = view.lateral || 0;
+    var parked = new THREE.Vector3(gx, seatY(gx, gz, -built.groundY), gz);
     noseGroup.position.copy(parked);
     bodyGroup.position.copy(parked);
-    noseGroup.rotation.set(0, 0, yaw);
-    bodyGroup.rotation.set(0, 0, yaw);
+    setAttitude(noseGroup, view.q, view.theta);
+    setAttitude(bodyGroup, view.q, view.theta);
   } else {
-    function placeSection(group, wx, wz, theta, axialCg) {
-      var cmY = -(axialCg || 0) + built.cg;
-      var s = Math.sin(theta || 0);
-      var c = Math.cos(theta || 0);
-      group.rotation.set(0, 0, -(theta || 0));
-      group.position.set(wx - cmY * s, seatY(wx, 0, wz - cmY * c), 0);
+    placeSection(noseGroup, view.noseX, view.noseY || 0, view.noseZ, view.noseQ, view.noseTheta, view.noseCg);
+    placeSection(bodyGroup, view.bodyX, view.bodyY || 0, view.bodyZ, view.bodyQ, view.bodyTheta, view.bodyCg);
+  }
+  deflectFins(bodyGroup, view.finP || 0, view.finY || 0);
+  var jointY = -((view.noseEnd || built.noseEnd || 0)) + built.cg;
+  /* The last recorded sample can still say "descent" on the step the
+     pieces touch. Both ends within 12 cm is already on the ground. */
+  var landed = view.phase === "landed" || (
+    split && (view.noseZ || 0) < 0.12 && (view.bodyZ || 0) < 0.12
+  );
+  var noseGap = null;
+  var bodyGap = null;
+  if (landed) {
+    var tipY = built.bounds ? built.bounds.maxY : (built.noseTipY || jointY);
+    var tailY = built.bounds ? built.bounds.minY : jointY;
+    if (split) {
+      restOnTerrain(noseGroup, jointY, tipY);
+      restOnTerrain(bodyGroup, tailY, jointY);
+      noseGap = liftToGround(noseGroup, groundGap(noseGroup));
+      bodyGap = liftToGround(bodyGroup, groundGap(bodyGroup));
+    } else {
+      restOnTerrain(bodyGroup, tailY, tipY);
+      noseGroup.position.copy(bodyGroup.position);
+      noseGroup.quaternion.copy(bodyGroup.quaternion);
+      var shared = Math.min(groundGap(noseGroup), groundGap(bodyGroup));
+      noseGap = liftToGround(noseGroup, shared);
+      bodyGroup.position.y = noseGroup.position.y;
+      bodyGap = noseGap;
     }
-    placeSection(noseGroup, view.noseX, view.noseZ, view.noseTheta, view.noseCg);
-    placeSection(bodyGroup, view.bodyX, view.bodyZ, view.bodyTheta, view.bodyCg);
   }
   noseGroup.updateMatrixWorld(true);
   bodyGroup.updateMatrixWorld(true);
@@ -1590,27 +2123,106 @@ function sync(st) {
     group.localToWorld(p);
     return p;
   }
-  var jointY = -((view.noseEnd || built.noseEnd || 0)) + built.cg;
-  /* The screw eye is the aft face of the nose. A chute packed in the nose
-     ties there, and so does the shock cord. A body-mounted chute ties to
-     the mouth of the tube. */
+  /* The opened joint. On a plain nose that is the screw eye at the base.
+     On a capped transition it is the aft face of that transition. The
+     shroud knot and the shock cord both tie there. */
   var anchorGroup = noseGroup;
   var anchorY = jointY;
   if (split && !view.chuteOnNose) anchorGroup = bodyGroup;
   if (built.canopy && built.canopy.open > 0.03) {
     ensureCloth(built.canopy);
-    stepCloth(pointOn(anchorGroup, anchorY), built.canopy.open, view.wind || 0, dt);
+    if (cloth) {
+      var adx = noseGroup.position.x - bodyGroup.position.x;
+      var adz = noseGroup.position.z - bodyGroup.position.z;
+      var ah = Math.hypot(adx, adz);
+      if (ah < 1e-4) { adx = 1; adz = 0; ah = 1; }
+      cloth.asideX = -adz / ah;
+      cloth.asideZ = adx / ah;
+    }
+    stepCloth(pointOn(anchorGroup, anchorY), built.canopy.open, view.wind || 0, dt, landed);
   } else if (clothMesh) {
     clothMesh.visible = false;
     if (clothLines) clothLines.visible = false;
   }
   if (split && (view.cordLength || 0) > 0.02) {
     ensureCord(view.cordLength);
-    stepCord(pointOn(noseGroup, jointY), pointOn(bodyGroup, jointY), dt);
+    if (landed) {
+      if (!cordKeep) cordKeep = {};
+      var tipL = built.bounds ? built.bounds.maxY : jointY;
+      var tailL = built.bounds ? built.bounds.minY : jointY;
+      function putEnd(group, y, kx, kz) {
+        restHit.set(0, y, 0);
+        group.localToWorld(restHit);
+        cordKeep[kx] = restHit.x;
+        cordKeep[kz] = restHit.z;
+      }
+      function inset(x0, z0, x1, z1, end, dist) {
+        var dx = x1 - x0;
+        var dz = z1 - z0;
+        var h = Math.hypot(dx, dz) || 1;
+        var s = Math.min(dist, h * 0.45) / h;
+        if (end === 0) return { x: x0 + dx * s, z: z0 + dz * s };
+        return { x: x1 - dx * s, z: z1 - dz * s };
+      }
+      putEnd(noseGroup, jointY, "n0x", "n0z");
+      putEnd(noseGroup, tipL, "n1x", "n1z");
+      putEnd(bodyGroup, tailL, "b0x", "b0z");
+      putEnd(bodyGroup, jointY, "b1x", "b1z");
+      /* Nose cylinder starts just ahead of the screw eye, toward the tip.
+         Body cylinder stops just short of the open forward end. */
+      var nIn = inset(cordKeep.n0x, cordKeep.n0z, cordKeep.n1x, cordKeep.n1z, 0, 0.03);
+      cordKeep.nAx = nIn.x; cordKeep.nAz = nIn.z;
+      cordKeep.nBx = cordKeep.n1x; cordKeep.nBz = cordKeep.n1z;
+      var bIn = inset(cordKeep.b0x, cordKeep.b0z, cordKeep.b1x, cordKeep.b1z, 1, 0.03);
+      cordKeep.bAx = cordKeep.b0x; cordKeep.bAz = cordKeep.b0z;
+      cordKeep.bBx = bIn.x; cordKeep.bBz = bIn.z;
+    }
+    stepCord(pointOn(noseGroup, jointY), pointOn(bodyGroup, jointY), dt, landed || view.noseOnly ? 0 : 0.18, landed);
   } else if (cordLine) {
     cordLine.visible = false;
     if (cord) cord.ready = false;
   }
+  var cordGap = null;
+  var cordLift = null;
+  if (cord && cordLine && cordLine.visible) {
+    cordGap = 1e9;
+    cordLift = 0;
+    var ci;
+    for (ci = 0; ci < cord.n; ci++) {
+      var cp = cord.pts[ci];
+      var cg = cp.y - groundAt(cp.x, cp.z);
+      cordGap = Math.min(cordGap, cg);
+      if (ci > 0 && ci < cord.n - 1) cordLift = Math.max(cordLift, cg);
+    }
+  }
+  var crownGap = null;
+  var clothLift = null;
+  if (cloth && clothMesh && clothMesh.visible && cloth.points.length) {
+    var crown = cloth.points[0];
+    crownGap = crown.y - groundAt(crown.x, crown.z);
+    clothLift = 0;
+    var pi;
+    for (pi = 0; pi < cloth.points.length; pi++) {
+      if (pi === cloth.anchorI) continue;
+      var gp = cloth.points[pi];
+      clothLift = Math.max(clothLift, gp.y - groundAt(gp.x, gp.z));
+    }
+  }
+  restPlus.set(0, 1, 0).applyQuaternion(noseGroup.quaternion);
+  restSide.set(0, 1, 0).applyQuaternion(bodyGroup.quaternion);
+  window.OgiveSettle = {
+    landed: landed,
+    noseGap: noseGap,
+    bodyGap: bodyGap,
+    cordGap: cordGap,
+    cordLift: cordLift,
+    crownGap: crownGap,
+    clothLift: clothLift,
+    noseUp: restPlus.y,
+    bodyUp: restSide.y,
+    pieceGap: noseGroup.position.distanceTo(bodyGroup.position),
+    sideGap: cord && cord.sideGap != null ? cord.sideGap : null
+  };
 
   var rodX = stationAt.x;
   var rodZ = stationAt.z;
@@ -1646,15 +2258,11 @@ function sync(st) {
      real distance, so a close zoom still reaches the rocket up high. */
   var extra = Math.min(40, Math.max(0, (view.altitude || 0) - 1.2) * 0.11);
   if (!split) {
-    look = new THREE.Vector3(
-      bodyGroup.position.x + built.centerY * Math.sin(view.theta || 0),
-      bodyGroup.position.y + built.centerY * Math.cos(view.theta || 0),
-      0
-    );
+    var mid = new THREE.Vector3(0, built.centerY, 0).applyQuaternion(bodyGroup.quaternion);
+    look = bodyGroup.position.clone().add(mid);
   } else {
-    var mx = (view.noseX + view.bodyX) / 2;
-    look = new THREE.Vector3(mx, (view.noseZ + view.bodyZ) / 2 + groundAt(mx, 0), 0);
-    extra += Math.hypot(view.noseX - view.bodyX, view.noseZ - view.bodyZ) * 0.7;
+    look = noseGroup.position.clone().add(bodyGroup.position).multiplyScalar(0.5);
+    extra += noseGroup.position.distanceTo(bodyGroup.position) * 0.7;
   }
   st.orbit.follow = extra;
   var dist = st.orbit.zoomed ? st.orbit.dist : st.orbit.dist + extra;
@@ -1679,7 +2287,7 @@ function sync(st) {
   for (var i = 0; i < samples.length; i += stride) {
     var s = samples[i];
     if (s.t > st.playTime + 1e-3) break;
-    pts.push(s.x, s.z - built.contactY + groundAt(s.x, 0), 0);
+    pts.push(s.x, s.z - built.contactY + groundAt(s.x, s.y || 0), s.y || 0);
   }
   if (pts.length >= 6) {
     trailGeo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
@@ -1705,7 +2313,70 @@ function loop() {
 var creditEl = document.getElementById("site-credit");
 if (creditEl) creditEl.textContent = "";
 
+/* Close-up ground. The mountain photo is one image across about 1.9 km,
+   so a texel is half a meter. This tile repeats every couple of meters
+   and fades out once a pixel covers more than the grit. */
+var gritMap = null;
+function gritTexture() {
+  if (gritMap) return gritMap;
+  var S = 256;
+  var period = 32;
+  var c = document.createElement("canvas");
+  c.width = S;
+  c.height = S;
+  var ctx = c.getContext("2d");
+  var img = ctx.createImageData(S, S);
+  var data = img.data;
+  function hash(ix, iy) {
+    ix = ((ix % period) + period) % period;
+    iy = ((iy % period) + period) % period;
+    var n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  }
+  function noise(x, y) {
+    var x0 = Math.floor(x);
+    var y0 = Math.floor(y);
+    var tx = x - x0;
+    var ty = y - y0;
+    tx = tx * tx * (3 - 2 * tx);
+    ty = ty * ty * (3 - 2 * ty);
+    var a = hash(x0, y0);
+    var b = hash(x0 + 1, y0);
+    var d = hash(x0, y0 + 1);
+    var e = hash(x0 + 1, y0 + 1);
+    return a + (b - a) * tx + (d - a) * ty + (a - b - d + e) * tx * ty;
+  }
+  var y, x, u, v, n, n2, shade, r, g, b, o;
+  for (y = 0; y < S; y++) {
+    for (x = 0; x < S; x++) {
+      u = x / S * period;
+      v = y / S * period;
+      n = noise(u, v) * 0.5 + noise(u * 2, v * 2) * 0.32 + noise(u * 4, v * 4) * 0.18;
+      n2 = noise(u * 2 + 5.0, v * 2 + 2.0);
+      shade = 0.84 + 0.26 * n;
+      r = Math.max(0, Math.min(1, shade * (1.0 + 0.06 * (n2 - 0.5))));
+      g = Math.max(0, Math.min(1, shade * (0.97 + 0.03 * (n2 - 0.5))));
+      b = Math.max(0, Math.min(1, shade * 0.92));
+      o = (y * S + x) * 4;
+      data[o] = (r * 255) | 0;
+      data[o + 1] = (g * 255) | 0;
+      data[o + 2] = (b * 255) | 0;
+      data[o + 3] = (Math.max(0, Math.min(1, n)) * 255) | 0;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  var tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  gritMap = tex;
+  return tex;
+}
+
 function terrainMaterial(edge) {
+  var photo = { value: 0 };
   var mat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     roughness: 0.94,
@@ -1713,8 +2384,11 @@ function terrainMaterial(edge) {
     transparent: true,
     depthWrite: true
   });
+  mat.userData.photo = photo;
   mat.onBeforeCompile = function (shader) {
     shader.uniforms.uEdge = { value: edge };
+    shader.uniforms.uPhoto = photo;
+    shader.uniforms.uGrit = { value: gritTexture() };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vSlope;\nvarying vec3 vObj;")
       .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvSlope = normalize(objectNormal).y;\nvObj = position;");
@@ -1724,6 +2398,8 @@ function terrainMaterial(edge) {
         "varying float vSlope;",
         "varying vec3 vObj;",
         "uniform float uEdge;",
+        "uniform float uPhoto;",
+        "uniform sampler2D uGrit;",
         "float tHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
         "float tNoise(vec2 p) {",
         "  vec2 i = floor(p); vec2 f = fract(p);",
@@ -1735,24 +2411,37 @@ function terrainMaterial(edge) {
       ].join("\n"))
       .replace("#include <color_fragment>", [
         "#include <color_fragment>",
-        "float slope = clamp(vSlope, 0.0, 1.0);",
-        "float rock = smoothstep(0.92, 0.58, slope);",
-        "float high = smoothstep(4.0, 26.0, vObj.y);",
-        "vec2 xz = vObj.xz;",
-        "float nL = tNoise(xz * 0.018);",
-        "float n = tNoise(xz * 0.22);",
-        "float n2 = tNoise(xz * 1.1);",
-        "vec3 grass = mix(vec3(0.22, 0.36, 0.13), vec3(0.48, 0.54, 0.22), n * 0.7 + nL * 0.3);",
-        "vec3 dirt = vec3(0.46, 0.35, 0.20);",
-        "vec3 stone = mix(vec3(0.40, 0.35, 0.30), vec3(0.62, 0.56, 0.48), n2);",
-        "vec3 col = mix(grass, dirt, smoothstep(0.97, 0.72, slope) * 0.5);",
-        "col = mix(col, stone, clamp(rock * 0.92 + high * 0.7, 0.0, 1.0));",
-        "col *= 0.9 + 0.12 * n2;",
-        "diffuseColor.rgb *= col;",
+        "if (uPhoto < 0.5) {",
+        "  float slope = clamp(vSlope, 0.0, 1.0);",
+        "  float rock = smoothstep(0.92, 0.58, slope);",
+        "  float high = smoothstep(4.0, 26.0, vObj.y);",
+        "  vec2 xz = vObj.xz;",
+        "  float nL = tNoise(xz * 0.018);",
+        "  float n = tNoise(xz * 0.22);",
+        "  float n2 = tNoise(xz * 1.1);",
+        "  vec3 grass = mix(vec3(0.22, 0.36, 0.13), vec3(0.48, 0.54, 0.22), n * 0.7 + nL * 0.3);",
+        "  vec3 dirt = vec3(0.46, 0.35, 0.20);",
+        "  vec3 stone = mix(vec3(0.40, 0.35, 0.30), vec3(0.62, 0.56, 0.48), n2);",
+        "  vec3 col = mix(grass, dirt, smoothstep(0.97, 0.72, slope) * 0.5);",
+        "  col = mix(col, stone, clamp(rock * 0.92 + high * 0.7, 0.0, 1.0));",
+        "  col *= 0.9 + 0.12 * n2;",
+        "  diffuseColor.rgb *= col;",
+        "}",
+        "float px = max(fwidth(vObj.x), fwidth(vObj.z));",
+        "float detail = smoothstep(1.6, 0.22, px);",
+        "vec3 grit = texture2D(uGrit, vObj.xz * 0.5).rgb;",
+        "diffuseColor.rgb *= mix(vec3(1.0), grit, detail * uPhoto * 0.55);",
         "float rim = length(vObj.xz);",
         "float edgeMix = smoothstep(uEdge, uEdge * 0.55, rim);",
-        "diffuseColor.rgb = mix(vec3(0.765, 0.831, 0.894), diffuseColor.rgb, clamp(edgeMix * 1.35, 0.0, 1.0));",
+        "diffuseColor.rgb = mix(vec3(0.62, 0.70, 0.78), diffuseColor.rgb, clamp(edgeMix * 1.35, 0.0, 1.0));",
         "diffuseColor.a *= edgeMix;"
+      ].join("\n"))
+      .replace("#include <normal_fragment_maps>", [
+        "#include <normal_fragment_maps>",
+        "float pxN = max(fwidth(vObj.x), fwidth(vObj.z));",
+        "float detailN = smoothstep(1.6, 0.22, pxN) * uPhoto;",
+        "float bh = texture2D(uGrit, vObj.xz * 0.5).a;",
+        "normal = normalize(normal - vec3(dFdx(bh), dFdy(bh), 0.0) * detailN * 5.0);"
       ].join("\n"));
   };
   return mat;
@@ -1933,9 +2622,34 @@ function recomputeNormals(pos, nor, ind) {
 /* Lay copies on a grid, then keep the inscribed circle. The center copy
    stays on the origin, so the pad does not move. Shared edges blend so
    the nine copies meet instead of standing as cliffs. */
+/* Planar UV of one source tile, from the tile's own XZ before it is copied.
+   v = 0 is min Z. TextureLoader flips the image so that row is the bottom. */
+function tileUv(pos) {
+  var nv = pos.length / 3;
+  var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+  var i, x, z;
+  for (i = 0; i < nv; i++) {
+    x = pos[i * 3];
+    z = pos[i * 3 + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  var width = Math.max(1e-6, maxX - minX);
+  var depth = Math.max(1e-6, maxZ - minZ);
+  var uv = new Float32Array(nv * 2);
+  for (i = 0; i < nv; i++) {
+    uv[i * 2] = (pos[i * 3] - minX) / width;
+    uv[i * 2 + 1] = (pos[i * 3 + 2] - minZ) / depth;
+  }
+  return uv;
+}
+
 function repeatTerrain(pos, nor, ind, copies) {
   var n = copies || 1;
-  if (n < 2) return { pos: pos, nor: nor, ind: ind, radius: 0 };
+  var srcUv = tileUv(pos);
+  if (n < 2) return { pos: pos, nor: nor, ind: ind, radius: 0, uv: srcUv };
   var nv = pos.length / 3;
   var ni = ind.length;
   var minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -1960,6 +2674,7 @@ function repeatTerrain(pos, nor, ind, copies) {
   );
   var outPos = new Float32Array(nv * n * n * 3);
   var outNor = new Float32Array(nv * n * n * 3);
+  var outUv = new Float32Array(nv * n * n * 2);
   var outInd = new Uint32Array(ni * n * n);
   var written = 0;
   var g, h, gx, gz, ox, oz, base, vi, ax, az, bx, bz, cx, cz;
@@ -1997,6 +2712,8 @@ function repeatTerrain(pos, nor, ind, copies) {
         outPos[vi] = lx + ox;
         outPos[vi + 1] = y0;
         outPos[vi + 2] = lz + oz;
+        outUv[(base + i) * 2] = srcUv[i * 2];
+        outUv[(base + i) * 2 + 1] = srcUv[i * 2 + 1];
       }
       for (i = 0; i < ni; i += 3) {
         ax = outPos[(base + ind[i]) * 3];
@@ -2018,6 +2735,7 @@ function repeatTerrain(pos, nor, ind, copies) {
     pos: outPos,
     nor: outNor,
     ind: kept,
+    uv: outUv,
     radius: radius
   };
 }
@@ -2093,6 +2811,34 @@ function buildHeightfield(pos, ind) {
   };
 }
 
+function loadTerrainMaps(site, mat) {
+  if (!site || (!site.color && !site.normal)) return;
+  var loader = new THREE.TextureLoader();
+  var maxAniso = renderer.capabilities.getMaxAnisotropy();
+  function prep(tex, color) {
+    tex.colorSpace = color ? THREE.SRGBColorSpace : THREE.LinearSRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+  if (site.color) {
+    loader.load(site.color, function (tex) {
+      mat.map = prep(tex, true);
+      if (mat.userData.photo) mat.userData.photo.value = 1;
+      mat.needsUpdate = true;
+    });
+  }
+  if (site.normal) {
+    loader.load(site.normal, function (tex) {
+      mat.normalMap = prep(tex, false);
+      /* OpenGL normals (green up). The pack says to flip Y if the slopes shade backwards. */
+      mat.normalScale = new THREE.Vector2(1, 1);
+      mat.needsUpdate = true;
+    });
+  }
+}
+
 function loadSite() {
   fetch("examples/site/site.json", { cache: "no-store" }).then(function (res) {
     if (!res.ok) throw new Error("no site");
@@ -2124,11 +2870,14 @@ function loadSite() {
       var geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+      if (tiled.uv) geo.setAttribute("uv", new THREE.BufferAttribute(tiled.uv, 2));
       geo.setIndex(new THREE.BufferAttribute(ind, 1));
       geo.computeBoundingSphere();
-      var mesh = new THREE.Mesh(geo, terrainMaterial(edge));
+      var groundMat = terrainMaterial(edge);
+      var mesh = new THREE.Mesh(geo, groundMat);
       mesh.position.y = 0;
       mesh.receiveShadow = true;
+      loadTerrainMaps(site, groundMat);
       /* The mountain's own shadow was a blocky pattern. The rocket and the
          station still cast onto the ground. */
       mesh.castShadow = false;
@@ -2167,7 +2916,7 @@ window.OgiveView = {
       -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1
     );
     raycaster.setFromCamera(ndc, camera);
-    var hits = raycaster.intersectObjects(noseAir.children.concat(bodyAir.children), false);
+    var hits = raycaster.intersectObjects(noseAir.children.concat(bodyAir.children), true);
     if (!hits.length) return null;
     return hits[0].object.userData.id || null;
   },

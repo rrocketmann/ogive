@@ -201,6 +201,10 @@ button.on { background: var(--select); border-color: var(--select); color: #fff;
 .field select { margin-top: 3px; width: 100%; }
 .sliders { display: flex; flex-direction: column; gap: 6px; }
 .sliders input[type="range"] { width: 100%; margin-top: 2px; accent-color: var(--select); }
+.checks { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 2px; }
+.checks[hidden] { display: none; }
+.checks label { display: flex; align-items: center; gap: 6px; }
+.checks input { accent-color: var(--select); }
 
 .readout {
   display: grid;

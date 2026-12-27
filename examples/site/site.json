@@ -5,5 +5,7 @@
   "file": "examples/site/mountain/terrain.bin",
   "xzScale": 6,
   "yScale": 2,
-  "repeat": 3
+  "repeat": 3,
+  "color": "examples/site/mountain/color.jpg",
+  "normal": "examples/site/mountain/normal.jpg"
 }

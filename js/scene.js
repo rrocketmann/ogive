@@ -281,6 +281,7 @@ var Ogive = Ogive || {};
         parts.push({
           kind: "disk",
           y: yOf(part.x + part.length) + 0.0002,
+          x0: part.x + part.length,
           r: part.outerRadius,
           ny: -1,
           albedo: [0.18, 0.16, 0.14],
@@ -333,6 +334,7 @@ var Ogive = Ogive || {};
               parts.push({
                 kind: "disk",
                 y: yOf(aft) - 0.00015,
+                x0: aft,
                 r: Math.min(motor.diameter / 2, child.outerRadius) * 0.72,
                 ny: -1,
                 albedo: [0.08, 0.07, 0.06],
@@ -447,21 +449,22 @@ var Ogive = Ogive || {};
     }
     var noseEnd = 0;
     var noseTipX = 0;
-    var haveNose = false;
     (rocket.exterior || []).forEach(function (p) {
-      if (!haveNose && p.kind === "nosecone") {
+      if (noseEnd === 0 && p.kind === "nosecone") {
         noseTipX = p.x || 0;
         noseEnd = noseTipX + (p.length || 0);
-        haveNose = true;
       }
     });
+    /* The opened joint. A capped or solid transition moves this aft of the
+       nose, so the nose cone stays on the forward tube. */
+    if (view.noseEnd > 0.002) noseEnd = view.noseEnd;
     parts.forEach(function (p) {
       if (p.canopy) return;
       var axial = noseEnd + 1;
       if (p.x0 != null) axial = (p.x0 + (p.x1 != null ? p.x1 : p.x0)) / 2;
       else if (p.xMid != null) axial = p.xMid;
-      else if (p.finX != null) axial = p.finX;
-      p.section = haveNose && axial < noseEnd - 1e-4 ? "nose" : "body";
+      else if (p.finX != null) axial = p.finX + (p.finChord || 0) * 0.5;
+      p.section = axial < noseEnd - 1e-4 ? "nose" : "body";
     });
     return {
       parts: parts,

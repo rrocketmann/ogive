@@ -20,6 +20,10 @@ var Ogive = Ogive || {};
   var orTimer = 0;
   var orServer = false;
   var lastGroundY = 0;
+  var live = null;
+  var keys = {};
+  var stickThrottle = 1;
+  var hintText = "Drag to orbit. Scroll to zoom. Click a part.";
 
   var orbit = { yaw: 0.72, pitch: 0.22, dist: 1.15, targetY: 0.04 };
 
@@ -65,7 +69,11 @@ var Ogive = Ogive || {};
     engine: document.getElementById("engine"),
     sim: document.getElementById("sim"),
     note: document.getElementById("engine-note"),
-    hud: document.getElementById("hud")
+    hud: document.getElementById("hud"),
+    controls: document.getElementById("control-checks"),
+    tvc: document.getElementById("tvc"),
+    fins: document.getElementById("fins"),
+    manual: document.getElementById("manual")
   };
 
   function status(text) { el.status.textContent = text || ""; }
@@ -144,24 +152,66 @@ var Ogive = Ogive || {};
       var v = sample[key];
       return v == null || !isFinite(v) ? 0 : v;
     }
+    function mix(key) { return opt(a, key) + (opt(b, key) - opt(a, key)) * u; }
+    function quatOf(prefix) {
+      var aw = a[prefix + "w"];
+      var bw = b[prefix + "w"];
+      if (aw == null || bw == null || !isFinite(aw) || !isFinite(bw)) return null;
+      var ax = a[prefix + "x"] || 0, ay = a[prefix + "y"] || 0, az = a[prefix + "z"] || 0;
+      var bx = b[prefix + "x"] || 0, by = b[prefix + "y"] || 0, bz = b[prefix + "z"] || 0;
+      if (aw * bw + ax * bx + ay * by + az * bz < 0) {
+        bw = -bw; bx = -bx; by = -by; bz = -bz;
+      }
+      var w = aw + (bw - aw) * u;
+      var x = ax + (bx - ax) * u;
+      var y = ay + (by - ay) * u;
+      var z = az + (bz - az) * u;
+      var n = Math.hypot(w, x, y, z) || 1;
+      return { w: w / n, x: x / n, y: y / n, z: z / n };
+    }
     return {
       t: t,
       x: lerp("x"),
+      y: mix("y"),
       z: lerp("z"),
       speed: lerp("speed"),
       theta: lerp("theta"),
       thrust: lerp("thrust"),
       accel: lerp("accel"),
-      canopy: opt(a, "canopy") + (opt(b, "canopy") - opt(a, "canopy")) * u,
-      sway: opt(a, "sway") + (opt(b, "sway") - opt(a, "sway")) * u,
+      canopy: mix("canopy"),
+      sway: mix("sway"),
       separated: (u < 0.5 ? a.separated : b.separated) || 0,
-      noseX: opt(a, "noseX") + (opt(b, "noseX") - opt(a, "noseX")) * u,
-      noseZ: opt(a, "noseZ") + (opt(b, "noseZ") - opt(a, "noseZ")) * u,
-      noseTheta: opt(a, "noseTheta") + (opt(b, "noseTheta") - opt(a, "noseTheta")) * u,
-      bodyX: opt(a, "bodyX") + (opt(b, "bodyX") - opt(a, "bodyX")) * u,
-      bodyZ: opt(a, "bodyZ") + (opt(b, "bodyZ") - opt(a, "bodyZ")) * u,
-      bodyTheta: opt(a, "bodyTheta") + (opt(b, "bodyTheta") - opt(a, "bodyTheta")) * u,
+      noseX: mix("noseX"),
+      noseY: mix("noseY"),
+      noseZ: mix("noseZ"),
+      noseTheta: mix("noseTheta"),
+      bodyX: mix("bodyX"),
+      bodyY: mix("bodyY"),
+      bodyZ: mix("bodyZ"),
+      bodyTheta: mix("bodyTheta"),
+      q: quatOf("q"),
+      noseQ: quatOf("noseQ"),
+      bodyQ: quatOf("bodyQ"),
+      gimbalP: mix("gimbalP"),
+      gimbalY: mix("gimbalY"),
+      finP: mix("finP"),
+      finY: mix("finY"),
       phase: u < 0.5 ? a.phase : b.phase
+    };
+  }
+
+  function quatFrom(sample, prefix) {
+    if (!sample) return null;
+    if (prefix === "q" && sample.q) return sample.q;
+    if (prefix === "noseQ" && sample.noseQ) return sample.noseQ;
+    if (prefix === "bodyQ" && sample.bodyQ) return sample.bodyQ;
+    var w = sample[prefix + "w"];
+    if (w == null || !isFinite(w)) return null;
+    return {
+      w: w,
+      x: sample[prefix + "x"] || 0,
+      y: sample[prefix + "y"] || 0,
+      z: sample[prefix + "z"] || 0
     };
   }
 
@@ -175,6 +225,12 @@ var Ogive = Ogive || {};
       theta: s.theta || 0,
       thrust: showThrust,
       downrange: s.x || 0,
+      lateral: s.y || 0,
+      q: quatFrom(s, "q"),
+      gimbalP: s.gimbalP || 0,
+      gimbalY: s.gimbalY || 0,
+      finP: s.finP || 0,
+      finY: s.finY || 0,
       rodLength: flight ? flight.rodLength : cond.rodLength,
       rodTheta: flight ? flight.theta0 : (cond.launchIntoWind !== false ? -1 : 1) * cond.rodAngle * Math.PI / 180,
       selected: selected,
@@ -187,19 +243,25 @@ var Ogive = Ogive || {};
       lineCount: rec.lineCount || 6,
       cordLength: rec.cord || 0,
       chuteOnNose: rec.chuteOnNose ? 1 : 0,
+      noseOnly: rec.noseOnly ? 1 : 0,
       clothColor: rec.color || [0.86, 0.22, 0.12],
       separated: s.separated || 0,
       noseX: s.noseX || 0,
+      noseY: s.noseY || 0,
       noseZ: s.noseZ || 0,
       noseTheta: s.noseTheta || 0,
+      noseQ: quatFrom(s, "noseQ"),
       bodyX: s.bodyX || 0,
+      bodyY: s.bodyY || 0,
       bodyZ: s.bodyZ || 0,
       bodyTheta: s.bodyTheta || 0,
+      bodyQ: quatFrom(s, "bodyQ"),
       noseCg: flight && flight.sections ? flight.sections.noseCg : 0,
       bodyCg: flight && flight.sections ? flight.sections.bodyCg : 0,
       noseEnd: flight && flight.sections ? flight.sections.noseEnd : (rec.noseEnd || 0),
       tail: flight && flight.sections ? flight.sections.tail : (rec.tail || 0),
-      wind: flight ? (flight.wind || 0) : cond.wind
+      wind: flight ? (flight.wind || 0) : cond.wind,
+      phase: s.phase || ""
     };
   }
 
@@ -619,8 +681,51 @@ var Ogive = Ogive || {};
     });
   }
 
+  function ogiveEngine() {
+    return !!(el.engine && el.engine.value === "ogive");
+  }
+
+  function syncControlVisibility() {
+    var on = ogiveEngine();
+    if (el.controls) el.controls.hidden = !on;
+    if (!el.hint) return;
+    if (on && el.manual && el.manual.checked) {
+      el.hint.textContent = "W/S pitch, A/D yaw, Q/E roll, Shift/Ctrl throttle";
+    } else {
+      el.hint.textContent = hintText;
+    }
+  }
+
+  function stickNow(dt) {
+    var manual = !!(ogiveEngine() && el.manual && el.manual.checked);
+    if (!manual) stickThrottle = 1;
+    else if (keys.KeyZ) stickThrottle = 1;
+    else if (keys.KeyX) stickThrottle = 0;
+    else {
+      if (keys.ShiftLeft || keys.ShiftRight) stickThrottle = Math.min(1, stickThrottle + dt * 0.65);
+      if (keys.ControlLeft || keys.ControlRight) stickThrottle = Math.max(0, stickThrottle - dt * 0.65);
+    }
+    return {
+      pitch: manual ? ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)) : 0,
+      yaw: manual ? ((keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0)) : 0,
+      roll: manual ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0,
+      throttle: stickThrottle,
+      tvc: !!(el.tvc && el.tvc.checked),
+      fins: !!(el.fins && el.fins.checked),
+      manual: manual
+    };
+  }
+
+  function beginLive() {
+    live = Ogive.liveFlight(rocket, conditions());
+    flight = live.flight;
+    playTime = 0;
+  }
+
   function runSim() {
     if (!rocket) return;
+    live = null;
+    playing = false;
     var cond = conditions();
     Ogive.analyze(rocket, cond.configId, 0.3);
     orToken += 1;
@@ -696,6 +801,27 @@ var Ogive = Ogive || {};
   }
 
   function togglePlay() {
+    if (!rocket) return;
+    if (ogiveEngine()) {
+      if (!flight) return;
+      if (!live) beginLive();
+      if (live.done() && playTime >= flight.flightTime - 0.05) {
+        live.reset();
+        playTime = 0;
+      }
+      playing = !playing;
+      el.play.textContent = playing ? "Pause" : "Play";
+      if (playing) {
+        playTime = flight.flightTime;
+        lastTick = performance.now();
+        requestAnimationFrame(tick);
+      } else {
+        restartTrace();
+      }
+      renderFlight();
+      drawChart();
+      return;
+    }
     if (!flight) return;
     if (playTime >= flight.flightTime - 0.02) playTime = 0;
     playing = !playing;
@@ -712,10 +838,16 @@ var Ogive = Ogive || {};
     if (!playing || !flight) return;
     var dt = Math.min(0.05, (now - lastTick) / 1000);
     lastTick = now;
-    playTime += dt * parseFloat(el.rate.value || "1");
-    if (playTime >= flight.flightTime) {
+    if (live && ogiveEngine()) {
+      live.step(dt * parseFloat(el.rate.value || "1"), stickNow(dt));
       playTime = flight.flightTime;
-      playing = false;
+      if (live.done()) playing = false;
+    } else {
+      playTime += dt * parseFloat(el.rate.value || "1");
+      if (playTime >= flight.flightTime) {
+        playTime = flight.flightTime;
+        playing = false;
+      }
     }
     renderFlight();
     drawChart();
@@ -814,8 +946,19 @@ var Ogive = Ogive || {};
   el.engine.addEventListener("change", function () {
     playTime = 0;
     playing = false;
+    stickThrottle = 1;
+    if (ogiveEngine()) el.rate.value = "1";
+    syncControlVisibility();
     runSim();
   });
+  ["tvc", "fins", "manual"].forEach(function (id) {
+    if (!el[id]) return;
+    el[id].addEventListener("change", function () {
+      if (!el.manual.checked) stickThrottle = 1;
+      syncControlVisibility();
+    });
+  });
+  syncControlVisibility();
   el.sim.addEventListener("change", function () {
     playTime = 0;
     playing = false;
@@ -899,10 +1042,20 @@ var Ogive = Ogive || {};
 
   document.addEventListener("keydown", function (e) {
     if (e.target && e.target.matches && e.target.matches("input, select, textarea")) return;
+    keys[e.code] = true;
     if (e.code === "Space") {
       e.preventDefault();
       togglePlay();
+      return;
     }
+    if (ogiveEngine() && el.manual && el.manual.checked) {
+      if (e.code === "KeyW" || e.code === "KeyA" || e.code === "KeyS" || e.code === "KeyD" || e.code === "KeyQ" || e.code === "KeyE" || e.code === "KeyZ" || e.code === "KeyX") {
+        e.preventDefault();
+      }
+    }
+  });
+  document.addEventListener("keyup", function (e) {
+    keys[e.code] = false;
   });
 
   window.addEventListener("resize", function () {
