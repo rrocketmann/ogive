@@ -2459,7 +2459,13 @@ function placeShot(mode, orbit, look, dist, rail, rodX, rodZ, bodyGroup, noseGro
     if (mode === "up") {
       mountPov(host, new THREE.Vector3(0, noseY + 0.03, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), dist);
     } else if (mode === "down") {
-      mountPov(host, new THREE.Vector3(0, tailY - 0.04, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), dist);
+      /* High on the tube and just outside the skin, looking down the
+         tail. The old mount sat on the nozzle and stared into the dirt. */
+      var tube = (built && built.radius) || 0.02;
+      var span = Math.max(0.2, noseY - tailY);
+      var downY = tailY + span * 0.72;
+      var out = tube + 0.07;
+      mountPov(host, new THREE.Vector3(0, downY, out), new THREE.Vector3(0, tailY - 0.12 - downY, -out), new THREE.Vector3(-1, 0, 0), dist);
     } else {
       mountPov(host, new THREE.Vector3(0, 0, rad + 0.03), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), dist);
     }
