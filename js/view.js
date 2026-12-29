@@ -663,7 +663,7 @@ function makePointCloud(count, blending, hot) {
 }
 
 var sparkCloud = makePointCloud(260, THREE.AdditiveBlending, true);
-var smokeCloud = makePointCloud(960, THREE.NormalBlending, false);
+var smokeCloud = makePointCloud(3600, THREE.NormalBlending, false);
 var sparkP = [];
 var smokeP = [];
 var sparkCursor = 0;
@@ -856,7 +856,7 @@ function writeCloud(cloud, list) {
     var col = p.kind === "spark" ? prof.spark : (u < 0.25 ? prof.core : prof.mid);
     if (p.kind === "smoke") col = [0.8, 0.79, 0.76];
     cloud.col[o] = col[0]; cloud.col[o + 1] = col[1]; cloud.col[o + 2] = col[2];
-    var fade = p.kind === "smoke" ? Math.pow(1 - u, 0.4) * 0.58 : (p.kind === "spark" ? (1 - u) : (u < 0.72 ? 0.92 : (1 - u) / 0.28));
+    var fade = p.kind === "smoke" ? Math.pow(1 - u, 0.3) * 0.9 : (p.kind === "spark" ? (1 - u) : (u < 0.72 ? 0.92 : (1 - u) / 0.28));
     cloud.alpha[i] = Math.max(0, fade);
     var grow = p.kind === "smoke" ? (1 + u * 3.2) : (p.kind === "spark" ? 0.35 : (0.7 + u * 1.3));
     cloud.size[i] = p.size * grow;
@@ -966,8 +966,8 @@ function updateFlame(built, view, dt) {
     /* Puffs are sized like a smoke trail, not like the flame width.
        A C leaves a column about half a meter across; a G leaves a wider one. */
     var puff0 = 0.28 + length * 1.15;
-    var nSmoke = dt * rate * 16 * (prof.smoke || 0.6);
-    if (gap > 0.2) nSmoke += gap / Math.max(0.22, puff0 * 0.38);
+    var nSmoke = dt * rate * 40 * (prof.smoke || 0.6);
+    if (gap > 0.2) nSmoke += gap / Math.max(0.1, puff0 * 0.2);
     born = 0;
     while (born < nSmoke) {
       var path = gap > 0.02 ? Math.random() : 1;
@@ -2384,11 +2384,129 @@ function placeCamera(orbit, look, dist) {
   );
   var floorY = groundCeiling(camera.position.x, camera.position.z);
   if (camera.position.y < floorY) camera.position.y = floorY;
+  camera.fov = 28;
   camera.near = Math.max(0.03, Math.min(2, dist * 0.02));
   camera.far = 32000;
   camera.updateProjectionMatrix();
   camera.up.copy(UP);
   camera.lookAt(look);
+}
+
+function shotFloor() {
+  var floorY = groundCeiling(camera.position.x, camera.position.z);
+  if (camera.position.y < floorY) camera.position.y = floorY;
+}
+
+function shotLens(dist) {
+  var d = Math.max(0.05, dist);
+  camera.fov = 28;
+  camera.near = Math.max(0.03, Math.min(2, d * 0.02));
+  camera.far = 32000;
+  camera.updateProjectionMatrix();
+}
+
+/* Onboard camera. local +Y is the nose. dir and up are body axes. */
+function mountPov(host, local, dir, up, fov) {
+  var eye = local.clone();
+  host.localToWorld(eye);
+  dir.applyQuaternion(host.quaternion);
+  if (dir.lengthSq() < 1e-8) dir.set(0, 1, 0);
+  dir.normalize();
+  up.applyQuaternion(host.quaternion);
+  if (up.lengthSq() < 1e-8) up.copy(UP);
+  up.normalize();
+  camera.position.copy(eye);
+  var floorY = groundAt(camera.position.x, camera.position.z) + 0.04;
+  if (camera.position.y < floorY) camera.position.y = floorY;
+  camera.up.copy(up);
+  camera.lookAt(camera.position.clone().add(dir));
+  camera.fov = Math.max(18, Math.min(90, fov || 55));
+  camera.near = 0.02;
+  camera.far = 32000;
+  camera.updateProjectionMatrix();
+}
+
+/* World up flips the picture when the view is nearly vertical. */
+function aimLevel(look) {
+  var dx = camera.position.x - look.x;
+  var dy = camera.position.y - look.y;
+  var dz = camera.position.z - look.z;
+  var horiz = Math.hypot(dx, dz);
+  if (horiz < 1e-4 || Math.abs(dy) > horiz * 8) {
+    if (horiz < 1e-4) camera.up.set(0, 0, 1);
+    else camera.up.set(dx / horiz, 0, dz / horiz);
+  } else {
+    camera.up.copy(UP);
+  }
+  camera.lookAt(look);
+}
+
+/* Yaw 0 is +Z and positive yaw moves toward +X, same as placeCamera.
+   Up, side, and down are mounted on the airframe: +Y nose, −Y tail, +Z out
+   the side. Rail and ground stay at the pad and look at the rocket. */
+function placeShot(mode, orbit, look, dist, rail, rodX, rodZ, bodyGroup, noseGroup, built) {
+  var yaw = orbit.yaw || 0;
+  var hx = Math.sin(yaw);
+  var hz = Math.cos(yaw);
+  var box = built && built.bounds ? built.bounds : null;
+  if (mode === "up" || mode === "side" || mode === "down") {
+    var host = mode === "up" && noseGroup ? noseGroup : bodyGroup;
+    var noseY = box ? box.maxY : 0.25;
+    var tailY = box ? box.minY : -0.2;
+    var rad = box && box.radius ? box.radius : 0.03;
+    /* Body −X stays skyward through a pitch about Z (rotation.z = −theta
+       tips the nose toward +X). The side camera keeps the nose at screen top. */
+    if (mode === "up") {
+      mountPov(host, new THREE.Vector3(0, noseY + 0.03, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0), dist);
+    } else if (mode === "down") {
+      mountPov(host, new THREE.Vector3(0, tailY - 0.04, 0), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0), dist);
+    } else {
+      mountPov(host, new THREE.Vector3(0, 0, rad + 0.03), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), dist);
+    }
+    return;
+  }
+  if (!mode || mode === "orbit") {
+    placeCamera(orbit, look, dist);
+    return;
+  }
+  if (mode === "rail") {
+    var stand = Math.max(0.28, dist);
+    var anchorX = rodX;
+    var anchorY = groundAt(rodX, rodZ);
+    var anchorZ = rodZ;
+    var sx = 0;
+    var sz = 1;
+    var along = null;
+    if (rail && rail.bottom) {
+      anchorX = rail.bottom.x;
+      anchorY = rail.bottom.y;
+      anchorZ = rail.bottom.z;
+    }
+    if (rail && rail.axis) {
+      var ax = rail.axis;
+      var plen = Math.hypot(ax.x, ax.z);
+      /* axis × up = (−az, 0, ax). Yaw 0 / a vertical rail falls back to +Z. */
+      if (plen > 0.05) {
+        sx = -ax.z / plen;
+        sz = ax.x / plen;
+      }
+      along = ax;
+    }
+    camera.position.set(anchorX + sx * stand, anchorY, anchorZ + sz * stand);
+    if (along) camera.position.addScaledVector(along, Math.min(0.35, stand));
+    shotFloor();
+    aimLevel(look);
+    shotLens(camera.position.distanceTo(look));
+    return;
+  }
+  if (mode === "ground") {
+    var back = Math.max(2, dist);
+    camera.position.set(rodX, groundCeiling(rodX, rodZ + back), rodZ + back);
+    aimLevel(look);
+    shotLens(camera.position.distanceTo(look));
+    return;
+  }
+  placeCamera(orbit, look, dist);
 }
 
 function deflectFins(group, pitch, yaw) {
@@ -2673,25 +2791,30 @@ function sync(st) {
   seatStation(rodX, rodZ, rail);
 
   var look;
-  /* Untouched camera eases back as the rocket climbs. The wheel stores the
-     real distance, so a close zoom still reaches the rocket up high. */
-  var extra = Math.min(40, Math.max(0, (view.altitude || 0) - 1.2) * 0.11);
   if (!split) {
     var mid = new THREE.Vector3(0, built.centerY, 0).applyQuaternion(bodyGroup.quaternion);
     look = bodyGroup.position.clone().add(mid);
   } else {
     look = noseGroup.position.clone().add(bodyGroup.position).multiplyScalar(0.5);
-    extra += noseGroup.position.distanceTo(bodyGroup.position) * 0.7;
+  }
+  /* Only orbit eases back as the rocket climbs. Preset shots keep the
+     scrolled distance. The wheel stores that distance, so a close zoom
+     still reaches the rocket up high. */
+  var mode = st.orbit.mode || "orbit";
+  var extra = 0;
+  if (mode === "orbit") {
+    extra = Math.min(40, Math.max(0, (view.altitude || 0) - 1.2) * 0.11);
+    if (split) extra += noseGroup.position.distanceTo(bodyGroup.position) * 0.7;
   }
   st.orbit.follow = extra;
-  var dist = st.orbit.zoomed ? st.orbit.dist : st.orbit.dist + extra;
-  placeCamera(st.orbit, look, dist);
+  var dist = (mode === "orbit" && st.orbit.zoomed) ? st.orbit.dist : st.orbit.dist + extra;
+  placeShot(mode, st.orbit, look, dist, rail, rodX, rodZ, bodyGroup, noseGroup, built);
 
   sun.position.copy(bodyGroup.position).addScaledVector(skyMat.uniforms.uSun.value, 36);
   sun.target.position.copy(look);
   sun.target.updateMatrixWorld();
   /* Tight box around the rocket. A wide one turns a 4096 map into big texels. */
-  var span = Math.max(1.6, Math.min(12, dist * 0.14));
+  var span = Math.max(1.6, Math.min(12, camera.position.distanceTo(look) * 0.14));
   sun.shadow.camera.left = -span;
   sun.shadow.camera.right = span;
   sun.shadow.camera.top = span;

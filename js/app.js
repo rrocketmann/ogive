@@ -25,7 +25,7 @@ var Ogive = Ogive || {};
   var stickThrottle = 1;
   var hintText = "Drag to orbit. Scroll to zoom. Click a part.";
 
-  var orbit = { yaw: 0.72, pitch: 0.22, dist: 1.15, targetY: 0.04 };
+  var orbit = { yaw: 0.72, pitch: 0.22, dist: 1.15, targetY: 0.04, mode: "orbit" };
 
   var canvas = document.getElementById("view");
   var stage = canvas.parentElement || canvas;
@@ -72,6 +72,7 @@ var Ogive = Ogive || {};
     note: document.getElementById("engine-note"),
     hud: document.getElementById("hud"),
     controls: document.getElementById("control-checks"),
+    cameraMode: document.getElementById("camera"),
     tvc: document.getElementById("tvc"),
     fins: document.getElementById("fins"),
     manual: document.getElementById("manual")
@@ -394,7 +395,12 @@ var Ogive = Ogive || {};
     var height = Math.max(0.25, (scene.bounds.maxY - scene.bounds.minY) || rocket.analysis.length || 0.4);
     orbit.targetY = scene.centerY;
     var fit = (height * 1.45) / Math.tan(14 * Math.PI / 180);
-    orbit.dist = Math.max(fit, height * 2.4);
+    orbit.rocketFit = Math.max(fit, height * 2.4);
+    if (orbit.mode && orbit.mode !== "orbit") {
+      applyCameraMode(orbit.mode);
+      return;
+    }
+    orbit.dist = orbit.rocketFit;
     orbit.yaw = 0.85;
     orbit.pitch = 0.32;
     // The pad is the middle of the map. Pull back enough to read the slope.
@@ -404,6 +410,35 @@ var Ogive = Ogive || {};
       orbit.yaw = 0.85;
     }
     orbit.zoomed = false;
+    orbit.saved = { yaw: orbit.yaw, pitch: orbit.pitch, dist: orbit.dist };
+  }
+
+  /* Orbit is the drag camera. Up, side, and down are lenses on the rocket,
+     so their distance is a field of view. Rail and ground stay at the pad.
+     Scroll still changes the distance or the lens. */
+  function applyCameraMode(mode) {
+    var prev = orbit.mode || "orbit";
+    if (prev === "orbit" && mode !== "orbit") {
+      orbit.saved = { yaw: orbit.yaw, pitch: orbit.pitch, dist: orbit.dist };
+    }
+    orbit.mode = mode || "orbit";
+    if (orbit.mode === "orbit") {
+      if (orbit.saved) {
+        orbit.yaw = orbit.saved.yaw;
+        orbit.pitch = orbit.saved.pitch;
+        orbit.dist = orbit.saved.dist;
+      }
+      syncControlVisibility();
+      return;
+    }
+    var pov = orbit.mode === "up" || orbit.mode === "side" || orbit.mode === "down";
+    var remembered = orbit.modeZoom && orbit.modeZoom[orbit.mode];
+    if (remembered != null) orbit.dist = remembered;
+    else if (orbit.mode === "rail") orbit.dist = 0.55;
+    else if (orbit.mode === "ground") orbit.dist = 10;
+    else if (pov) orbit.dist = 55;
+    else orbit.dist = 4.5;
+    syncControlVisibility();
   }
 
   function stat(label, value) {
@@ -769,7 +804,9 @@ var Ogive = Ogive || {};
     if (el.tvc) el.tvc.disabled = !manual;
     if (el.fins) el.fins.disabled = !manual;
     if (!el.hint) return;
-    el.hint.textContent = manual ? "W/S pitch, A/D yaw, Q/E roll" : hintText;
+    if (manual) el.hint.textContent = "W/S pitch, A/D yaw, Q/E roll";
+    else if (orbit.mode && orbit.mode !== "orbit") el.hint.textContent = "Scroll to zoom.";
+    else el.hint.textContent = hintText;
   }
 
   function stickNow() {
@@ -1040,6 +1077,12 @@ var Ogive = Ogive || {};
     runSim();
     buildTree();
   });
+  if (el.cameraMode) {
+    el.cameraMode.addEventListener("change", function () {
+      applyCameraMode(el.cameraMode.value || "orbit");
+      restartTrace();
+    });
+  }
   el.engine.addEventListener("change", function () {
     playTime = 0;
     playing = false;
@@ -1101,6 +1144,7 @@ var Ogive = Ogive || {};
     var dy = e.clientY - drag.y;
     if (Math.hypot(dx, dy) > 3) drag.moved = true;
     if (!drag.moved) return;
+    if (orbit.mode && orbit.mode !== "orbit") return;
     orbitTouched = true;
     orbit.yaw = drag.yaw - dx * 0.007;
     orbit.pitch = Math.max(-0.45, Math.min(1.4, drag.pitch - dy * 0.005));
@@ -1128,13 +1172,23 @@ var Ogive = Ogive || {};
   });
   stage.addEventListener("wheel", function (e) {
     e.preventDefault();
-    orbitTouched = true;
-    if (!orbit.zoomed) {
-      orbit.zoomed = true;
-      orbit.dist += orbit.follow || 0;
+    var preset = orbit.mode && orbit.mode !== "orbit";
+    if (!preset) {
+      orbitTouched = true;
+      if (!orbit.zoomed) {
+        orbit.zoomed = true;
+        orbit.dist += orbit.follow || 0;
+      }
     }
     orbit.dist *= Math.exp(e.deltaY * 0.0011);
     orbit.dist = Math.max(0.25, Math.min(14000, orbit.dist));
+    if (preset) {
+      if (orbit.mode === "up" || orbit.mode === "side" || orbit.mode === "down") {
+        orbit.dist = Math.max(18, Math.min(90, orbit.dist));
+      }
+      orbit.modeZoom = orbit.modeZoom || {};
+      orbit.modeZoom[orbit.mode] = orbit.dist;
+    }
     restartTrace();
   }, { passive: false });
 
@@ -1177,9 +1231,11 @@ var Ogive = Ogive || {};
     status: status,
     frameSite: function () {
       if (orbitTouched) return;
+      if (orbit.mode && orbit.mode !== "orbit") return;
       orbit.dist = Math.max(orbit.dist, 36);
       orbit.pitch = 0.14;
       orbit.yaw = 0.85;
+      orbit.saved = { yaw: orbit.yaw, pitch: orbit.pitch, dist: orbit.dist };
     }
   };
 
