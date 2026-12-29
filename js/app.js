@@ -897,29 +897,35 @@ var Ogive = Ogive || {};
     restartTrace();
   }
 
+  /* A finished Ogive run has stopped integrating. Play and Replay start
+     another one from the pad instead of scrubbing the recorded samples. */
+  function startOgive() {
+    if (live) {
+      live.reset();
+      flight = live.flight;
+    } else {
+      beginLive();
+    }
+    playTime = 0;
+  }
+
   function togglePlay() {
     if (!rocket || !flight) return;
-    /* Landed or timed out: watch the finished flight again from the pad.
-       Stepping a landed Ogive integrator would return immediately. */
-    if (!playing && playbackEnded()) {
-      playTime = 0;
-      playing = true;
-      lastTick = performance.now();
-      requestAnimationFrame(tick);
+    if (playing) {
+      playing = false;
+      restartTrace();
       renderFlight();
       drawChart();
       return;
     }
-    if (ogiveEngine() && !live) beginLive();
-    var liveRunning = !!(ogiveEngine() && live && !live.done());
-    playing = !playing;
-    if (playing) {
-      if (liveRunning) playTime = flight.flightTime;
-      lastTick = performance.now();
-      requestAnimationFrame(tick);
-    } else {
-      restartTrace();
+    if (ogiveEngine()) {
+      if (!live || live.done()) startOgive();
+    } else if (playbackEnded()) {
+      playTime = 0;
     }
+    playing = true;
+    lastTick = performance.now();
+    requestAnimationFrame(tick);
     renderFlight();
     drawChart();
   }
