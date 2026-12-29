@@ -129,7 +129,7 @@ var Ogive = Ogive || {};
       var L = part.length || 0;
       if (L <= 0) return;
       var shape = part.shape || "conical";
-      var n = (shape === "conical" || shape === "cone") ? 1 : (segs || 28);
+      var n = (shape === "conical" || shape === "cone") ? 1 : (segs || 64);
       for (var i = 0; i < n; i++) {
         var a = L * i / n;
         var b = L * (i + 1) / n;
@@ -288,7 +288,7 @@ var Ogive = Ogive || {};
           rough: 0.6, shine: 0.05, id: part.id
         });
       } else {
-        addRevolution(part, 32);
+        addRevolution(part, 64);
       }
       var bodyR = part.outerRadius || part.aftRadius || part.foreRadius || 0;
       part.kids.forEach(function (child) {
@@ -379,7 +379,8 @@ var Ogive = Ogive || {};
             oz: Math.sin(spin) * spread,
             radius: radius,
             share: 1 / Math.max(1, nozzles),
-            profile: profile
+            profile: profile,
+            stageIndex: nozzle.mount && nozzle.mount.stageIndex != null ? nozzle.mount.stageIndex : 0
           });
         }
       });
@@ -465,6 +466,13 @@ var Ogive = Ogive || {};
       else if (p.xMid != null) axial = p.xMid;
       else if (p.finX != null) axial = p.finX + (p.finChord || 0) * 0.5;
       p.section = axial < noseEnd - 1e-4 ? "nose" : "body";
+      /* File order is nose to tail, so the last stage whose start is still
+         forward of this station owns it, including a motor that overhangs. */
+      var stageIndex = 0;
+      (rocket.stages || []).forEach(function (st, i) {
+        if (axial + 1e-4 >= (st.x || 0)) stageIndex = i;
+      });
+      p.stageIndex = stageIndex;
     });
     return {
       parts: parts,

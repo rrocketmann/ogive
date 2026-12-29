@@ -18,4 +18,4 @@ Open `http://127.0.0.1:8080`. The server exposes `POST /api/openrocket`. A plain
 
 The demo rocket loads by itself. Drop another `.ork` on the window, or use Open. Drag to orbit, scroll to zoom, click a part. Play runs the selected simulation.
 
-Motors use a thrust curve embedded in the file when there is one. Otherwise Ogive uses built-in Estes A8, B4, and C6 curves, or a generic estimate for anything else. A generic motor is called out in the flight panel.
+Motors use a thrust curve embedded in the file when there is one. Otherwise Ogive uses the ThrustCurve.org catalog of commercial motors shipped in `data/motors.json` (Estes, Quest, AeroTech, Cesaroni, and the rest of the certified list). A designation that is not in that catalog gets a generic estimate, and the flight panel says so.

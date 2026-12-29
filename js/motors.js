@@ -1,6 +1,7 @@
-/* Thrust curves. Embedded .rse data wins. These Estes curves are the fallback
-   when an older .ork names a motor but does not carry its curve. Numbers are
-   the public ThrustCurve time/force/mass samples. Mass is kilograms. */
+/* Thrust curves. An .ork that carries its own .rse wins.
+   Otherwise Ogive uses the commercial catalog in data/motors.json,
+   fetched from the ThrustCurve.org simulator API. These three Estes
+   curves are the offline fallback. Mass is kilograms. */
 var Ogive = Ogive || {};
 
 Ogive.BUILTIN_MOTORS = {
@@ -172,33 +173,193 @@ Ogive.genericMotor = function (designation, diameter, length) {
   };
 };
 
-Ogive.lookupBuiltin = function (designation) {
-  var key = (designation || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function motorKey(s) {
+  return String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function designationKeys(designation) {
+  var raw = String(designation || "").trim();
+  var keys = [];
+  function add(s) {
+    var key = motorKey(s);
+    if (key && keys.indexOf(key) < 0) keys.push(key);
+  }
+  add(raw);
+  var tight = raw.replace(/\s+/g, "");
+  var hy = /^(.*?)-(\d+|P)$/i.exec(tight);
+  if (hy) add(hy[1]);
+  if (/p$/i.test(tight) && tight.length > 2) add(tight.slice(0, -1));
+  return keys;
+}
+
+/* Propellant mass is spent in proportion to the impulse already delivered. */
+function massAlongImpulse(pts, mass0, mass1) {
+  var imp = [0];
+  var total = 0;
+  var i;
+  var dt;
+  for (i = 1; i < pts.length; i++) {
+    dt = pts[i][0] - pts[i - 1][0];
+    total += 0.5 * (pts[i][1] + pts[i - 1][1]) * (dt > 0 ? dt : 0);
+    imp.push(total);
+  }
+  var prop = Math.max(0, mass0 - mass1);
+  var out = [];
+  for (i = 0; i < pts.length; i++) {
+    var u = total > 1e-8 ? imp[i] / total : 0;
+    out.push([pts[i][0], pts[i][1], mass0 - prop * u]);
+  }
+  return out;
+}
+
+Ogive.installMotorCatalog = function (catalog) {
+  var motors = (catalog && catalog.motors) || [];
+  var alias = {};
+  (catalog.manufacturers || []).forEach(function (mfr) {
+    var canon = motorKey(mfr.abbrev || mfr.name);
+    [mfr.name, mfr.abbrev].concat(mfr.aliases || []).forEach(function (name) {
+      var key = motorKey(name);
+      if (key) alias[key] = canon;
+    });
+  });
+  var byDes = {};
+  motors.forEach(function (row, index) {
+    var key = motorKey(row[1]);
+    if (!key) return;
+    if (!byDes[key]) byDes[key] = [];
+    byDes[key].push(index);
+  });
+  Ogive.MOTOR_CATALOG = {
+    byDes: byDes,
+    alias: alias,
+    motors: motors,
+    count: motors.length,
+    source: catalog.source || "ThrustCurve.org",
+    fetched: catalog.fetched || ""
+  };
+  return Ogive.MOTOR_CATALOG;
+};
+
+function catalogMotor(row) {
+  var samples = row[10] || [];
+  var pts = [];
+  var i;
+  for (i = 0; i < samples.length; i++) {
+    pts.push([samples[i][0] / 1000, samples[i][1] / 1000]);
+  }
+  var mass0 = (row[6] || 0) / 1000;
+  var prop = (row[5] || 0) / 1000;
+  var mass1 = Math.max(0, mass0 - prop);
+  if (!(mass0 > 0)) {
+    mass0 = Math.max(0.012, prop * 1.8);
+    mass1 = Math.max(0.006, mass0 - prop);
+  }
+  var prep = Ogive.prepareCurve(massAlongImpulse(pts, mass0, mass1));
+  var delays = String(row[4] || "").split(/[^0-9.]+/).map(function (s) {
+    return parseFloat(s);
+  }).filter(function (v) { return !isNaN(v) && v < 100; });
+  var length = (row[3] || 70) / 1000;
+  return {
+    manufacturer: row[0] || "",
+    designation: row[1] || "",
+    diameter: (row[2] || 18) / 1000,
+    length: length,
+    delays: delays,
+    propellant: prop,
+    propellantName: row[7] || "",
+    sparky: !!row[8],
+    curve: prep.curve,
+    burn: prep.burn,
+    impulse: prep.impulse,
+    mass0: prep.mass0,
+    mass1: prep.mass1,
+    cgFromAft: length / 2,
+    source: "thrustcurve",
+    comments: row[8] ? "sparky" : ""
+  };
+}
+
+function lookupCatalog(designation, spec) {
+  var cat = Ogive.MOTOR_CATALOG;
+  if (!cat || !cat.motors || !cat.motors.length) return null;
+  spec = spec || {};
+  var keys = designationKeys(designation);
+  var indexes = null;
+  var i;
+  for (i = 0; i < keys.length; i++) {
+    if (cat.byDes[keys[i]] && cat.byDes[keys[i]].length) {
+      indexes = cat.byDes[keys[i]];
+      break;
+    }
+  }
+  if (!indexes) return null;
+  var want = cat.alias[motorKey(spec.manufacturer)] || motorKey(spec.manufacturer);
+  var best = null;
+  var bestScore = -1e9;
+  for (i = 0; i < indexes.length; i++) {
+    var row = cat.motors[indexes[i]];
+    var have = cat.alias[motorKey(row[0])] || motorKey(row[0]);
+    var score = 0;
+    if (want && have === want) score += 6;
+    else if (want) score -= 1;
+    var dia = (row[2] || 0) / 1000;
+    if (spec.diameter && dia) {
+      var rel = Math.abs(spec.diameter - dia) / dia;
+      if (rel < 0.18) score += 2;
+      else if (rel > 0.3) score -= 6;
+    }
+    if (motorKey(row[1]) === motorKey(designation)) score += 1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = row;
+    }
+  }
+  if (!best || bestScore < -3) return null;
+  return catalogMotor(best);
+}
+
+Ogive.lookupBuiltin = function (designation, spec) {
+  var found = lookupCatalog(designation, spec);
+  if (found) return found;
+  var keys = designationKeys(designation);
   var table = Ogive.BUILTIN_MOTORS;
   var names = Object.keys(table);
-  for (var i = 0; i < names.length; i++) {
-    if (key === names[i] || key.indexOf(names[i]) === 0) {
-      var src = table[names[i]];
-      var prep = Ogive.prepareCurve(src.curve);
-      return {
-        manufacturer: src.manufacturer,
-        designation: src.designation,
-        diameter: src.diameter,
-        length: src.length,
-        delays: src.delays,
-        propellant: src.propellant,
-        curve: prep.curve,
-        burn: prep.burn,
-        impulse: prep.impulse,
-        mass0: prep.mass0,
-        mass1: prep.mass1,
-        cgFromAft: src.length / 2,
-        source: "builtin"
-      };
+  var i;
+  var n;
+  for (n = 0; n < names.length; n++) {
+    for (i = 0; i < keys.length; i++) {
+      if (keys[i] === names[n] || keys[i].indexOf(names[n]) === 0) {
+        var src = table[names[n]];
+        var prep = Ogive.prepareCurve(src.curve);
+        return {
+          manufacturer: src.manufacturer,
+          designation: src.designation,
+          diameter: src.diameter,
+          length: src.length,
+          delays: src.delays,
+          propellant: src.propellant,
+          curve: prep.curve,
+          burn: prep.burn,
+          impulse: prep.impulse,
+          mass0: prep.mass0,
+          mass1: prep.mass1,
+          cgFromAft: src.length / 2,
+          source: "builtin"
+        };
+      }
     }
   }
   return null;
 };
+
+Ogive.motorCatalogReady = (typeof fetch === "function")
+  ? fetch("data/motors.json").then(function (res) {
+      if (!res.ok) throw new Error("no motor catalog");
+      return res.json();
+    }).then(function (cat) {
+      return Ogive.installMotorCatalog(cat);
+    }).catch(function () { return null; })
+  : (typeof Promise !== "undefined" ? Promise.resolve(null) : null);
 
 /* Plume length in meters for one nozzle, from its thrust in newtons.
    Linear through a C6 spike (14 N → 25 cm). Above that, length grows
@@ -247,7 +408,7 @@ Ogive.flameProfile = function (motor) {
     { re: /redline|scarlet|\bred\b/, name: "red", mid: [1, 0.12, 0.05], spark: [1, 0.45, 0.15], sparks: 0.55, smoke: 0.7 },
     { re: /green|mojave/, name: "green", mid: [0.25, 0.9, 0.2], spark: [0.75, 1, 0.35], sparks: 0.85, smoke: 0.75 },
     { re: /violet|purple/, name: "violet", mid: [0.62, 0.25, 1], spark: [0.8, 0.6, 1], sparks: 0.4, smoke: 0.65 },
-    { re: /white lightning|metalstorm|skidmark/, name: "white", mid: [1, 0.96, 0.82], spark: [1, 0.95, 0.7], sparks: 0.9, smoke: 0.9 },
+    { re: /white lightning|metalstorm|skidmark|sparky/, name: "white", mid: [1, 0.96, 0.82], spark: [1, 0.95, 0.7], sparks: 0.9, smoke: 0.9 },
     { re: /black\s*powder|\bbp\b/, name: "black powder", mid: [1, 0.45, 0.05], spark: [1, 0.78, 0.25], sparks: 1, smoke: 1.05 }
   ];
   function pack(rule) {

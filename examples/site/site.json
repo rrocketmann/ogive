@@ -1,11 +1,11 @@
 {
-  "name": "Mountain",
-  "credit": "mountain_green",
+  "name": "Mojave",
+  "credit": "USGS 3DEP, USDA NAIP",
   "kind": "mesh",
   "file": "examples/site/mountain/terrain.bin",
-  "xzScale": 6,
-  "yScale": 2,
-  "repeat": 3,
+  "xzScale": 1,
+  "yScale": 1,
+  "repeat": 1,
   "color": "examples/site/mountain/color.jpg",
   "normal": "examples/site/mountain/normal.jpg"
 }

@@ -1,0 +1,51 @@
+{
+  "default": "mojave",
+  "sites": [
+    {
+      "id": "mojave",
+      "name": "Mojave",
+      "credit": "USGS 3DEP, USDA NAIP",
+      "kind": "mesh",
+      "file": "examples/site/mountain/terrain.bin",
+      "xzScale": 1,
+      "yScale": 1,
+      "repeat": 1,
+      "color": "examples/site/mountain/color.jpg",
+      "normal": "examples/site/mountain/normal.jpg"
+    },
+    {
+      "id": "brigantino",
+      "name": "Brigantino",
+      "credit": "USGS 3DEP, USDA NAIP",
+      "kind": "mesh",
+      "file": "examples/site/brigantino/terrain.bin",
+      "xzScale": 1,
+      "yScale": 1,
+      "repeat": 1,
+      "color": "examples/site/brigantino/color.jpg",
+      "normal": "examples/site/brigantino/normal.jpg"
+    },
+    {
+      "id": "snow",
+      "name": "Snow Ranch",
+      "credit": "USGS 3DEP, USDA NAIP",
+      "kind": "mesh",
+      "file": "examples/site/snow/terrain.bin",
+      "xzScale": 1,
+      "yScale": 1,
+      "repeat": 1,
+      "color": "examples/site/snow/color.jpg",
+      "normal": "examples/site/snow/normal.jpg"
+    },
+    {
+      "id": "strelka",
+      "name": "Strelka",
+      "credit": "Sergej Zaremba · Teleport by Varjo · SuperSplat",
+      "kind": "splat",
+      "file": "examples/site/strelka/strelka.ply",
+      "scale": 1,
+      "position": [-77.343248, 1.92689, -53.684466],
+      "rotation": [0.55557023, 0.0, 0.83146961, 0.0]
+    }
+  ]
+}

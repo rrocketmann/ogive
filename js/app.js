@@ -61,6 +61,7 @@ var Ogive = Ogive || {};
     angleOut: document.getElementById("angle-out"),
     readout: document.getElementById("readout"),
     play: document.getElementById("play"),
+    reset: document.getElementById("reset"),
     rate: document.getElementById("rate"),
     scrub: document.getElementById("scrub"),
     events: document.getElementById("events"),
@@ -196,8 +197,63 @@ var Ogive = Ogive || {};
       gimbalY: mix("gimbalY"),
       finP: mix("finP"),
       finY: mix("finY"),
-      phase: u < 0.5 ? a.phase : b.phase
+      phase: u < 0.5 ? a.phase : b.phase,
+      burnStage: u < 0.5 ? a.burnStage : b.burnStage,
+      stages: mixStages(a.stages, b.stages, u)
     };
+  }
+
+  function mixStages(listA, listB, u) {
+    if (!listA && !listB) return null;
+    var byIndex = {};
+    function take(list, side) {
+      (list || []).forEach(function (s) {
+        if (!s || s.stageIndex == null) return;
+        if (!byIndex[s.stageIndex]) byIndex[s.stageIndex] = {};
+        byIndex[s.stageIndex][side] = s;
+      });
+    }
+    take(listA, "a");
+    take(listB, "b");
+    var out = [];
+    Object.keys(byIndex).forEach(function (key) {
+      var pair = byIndex[key];
+      var sa = pair.a || pair.b;
+      var sb = pair.b || pair.a;
+      var shown = u < 0.5 ? pair.a : pair.b;
+      if (!shown || !shown.separated) return;
+      function lv(k) {
+        var av = sa[k];
+        var bv = sb[k];
+        if (av == null || !isFinite(av)) return bv;
+        if (bv == null || !isFinite(bv)) return av;
+        return av + (bv - av) * u;
+      }
+      var pose = {
+        stageIndex: sa.stageIndex,
+        separated: 1,
+        x: lv("x"),
+        y: lv("y"),
+        z: lv("z"),
+        theta: lv("theta"),
+        axialCg: sa.axialCg != null ? sa.axialCg : sb.axialCg
+      };
+      if (isFinite(sa.qw) && isFinite(sb.qw)) {
+        var aw = sa.qw, ax = sa.qx || 0, ay = sa.qy || 0, az = sa.qz || 0;
+        var bw = sb.qw, bx = sb.qx || 0, by = sb.qy || 0, bz = sb.qz || 0;
+        if (aw * bw + ax * bx + ay * by + az * bz < 0) {
+          bw = -bw; bx = -bx; by = -by; bz = -bz;
+        }
+        var w = aw + (bw - aw) * u;
+        var x = ax + (bx - ax) * u;
+        var y = ay + (by - ay) * u;
+        var z = az + (bz - az) * u;
+        var n = Math.hypot(w, x, y, z) || 1;
+        pose.q = { w: w / n, x: x / n, y: y / n, z: z / n };
+      }
+      out.push(pose);
+    });
+    return out.length ? out : null;
   }
 
   function quatFrom(sample, prefix) {
@@ -261,7 +317,9 @@ var Ogive = Ogive || {};
       noseEnd: flight && flight.sections ? flight.sections.noseEnd : (rec.noseEnd || 0),
       tail: flight && flight.sections ? flight.sections.tail : (rec.tail || 0),
       wind: flight ? (flight.wind || 0) : cond.wind,
-      phase: s.phase || ""
+      phase: s.phase || "",
+      stages: s.stages || null,
+      burnStage: s.burnStage
     };
   }
 
@@ -430,6 +488,12 @@ var Ogive = Ogive || {};
     el.readout.appendChild(readoutCard("Now", fmt(s.z, 0, " m · ") + fmt(s.speed, 0, " m/s")));
     el.readout.appendChild(readoutCard("Range", fmt(Math.abs(flight.range), 0, " m")));
     el.readout.appendChild(readoutCard("Descent", fmt(flight.descentRate, 1, " m/s")));
+    var hitAt = null;
+    (flight.events || []).forEach(function (ev) {
+      if (ev.name !== "ground hit" && ev.name !== "landing") return;
+      if (hitAt == null || ev.t < hitAt) hitAt = ev.t;
+    });
+    el.readout.appendChild(readoutCard("Ground hit", hitAt == null ? "—" : fmt(hitAt, 2, " s")));
     el.scrub.max = String(Math.max(0.001, flight.flightTime));
     el.scrub.value = String(Math.min(playTime, flight.flightTime));
     el.events.innerHTML = "";
@@ -445,8 +509,7 @@ var Ogive = Ogive || {};
     });
     var warns = (rocket.warnings || []).filter(function (w, i, arr) { return arr.indexOf(w) === i; });
     el.warnings.textContent = warns.join(" ");
-    el.play.textContent = playing ? "Pause" : (playTime > 0 && playTime < flight.flightTime - 0.05 ? "Play" : "Play");
-    if (playTime >= flight.flightTime - 0.001 && !playing) el.play.textContent = "Replay";
+    el.play.textContent = playing ? "Pause" : (playbackEnded() ? "Replay" : "Play");
     if (el.hud) {
       var eng = flight.engine === "openrocket" ? "OpenRocket" : "Ogive";
       el.hud.textContent = eng + "   " + fmt(playTime, 1, " s") + "   " + fmt(s.z, 0, " m") + "   " + fmt(s.speed, 0, " m/s");
@@ -616,6 +679,7 @@ var Ogive = Ogive || {};
     if (cond.configId && sc.configId && cond.configId !== sc.configId) return null;
     var next = Ogive.flightFromOpenRocket(sim.stored, cond);
     next.recovery = chuteSpec();
+    settleOpenRocket(next);
     return next;
   }
 
@@ -629,6 +693,18 @@ var Ogive = Ogive || {};
     });
     next.recovery = chuteSpec();
     return next;
+  }
+
+  function settleOpenRocket(next) {
+    if (!next || !rocket || !rocket.analysis || !Ogive.settleImpact) return next;
+    var a = rocket.analysis;
+    return Ogive.settleImpact(next, {
+      length: a.length,
+      cg: a.dryCg || a.wetCg,
+      wetCg: a.wetCg,
+      radius: a.radius,
+      mass: a.dryMass || a.wetMass
+    });
   }
 
   function applyFlight(next) {
@@ -672,6 +748,7 @@ var Ogive = Ogive || {};
       }
       var next = Ogive.flightFromOpenRocket(payload, cond);
       next.recovery = chuteSpec();
+      settleOpenRocket(next);
       applyFlight(next);
       status("");
     }).catch(function () {
@@ -688,30 +765,25 @@ var Ogive = Ogive || {};
   function syncControlVisibility() {
     var on = ogiveEngine();
     if (el.controls) el.controls.hidden = !on;
+    var manual = !!(on && el.manual && el.manual.checked);
+    if (el.tvc) el.tvc.disabled = !manual;
+    if (el.fins) el.fins.disabled = !manual;
     if (!el.hint) return;
-    if (on && el.manual && el.manual.checked) {
-      el.hint.textContent = "W/S pitch, A/D yaw, Q/E roll, Shift/Ctrl throttle";
-    } else {
-      el.hint.textContent = hintText;
-    }
+    el.hint.textContent = manual ? "W/S pitch, A/D yaw, Q/E roll" : hintText;
   }
 
-  function stickNow(dt) {
+  function stickNow() {
     var manual = !!(ogiveEngine() && el.manual && el.manual.checked);
     if (!manual) stickThrottle = 1;
     else if (keys.KeyZ) stickThrottle = 1;
     else if (keys.KeyX) stickThrottle = 0;
-    else {
-      if (keys.ShiftLeft || keys.ShiftRight) stickThrottle = Math.min(1, stickThrottle + dt * 0.65);
-      if (keys.ControlLeft || keys.ControlRight) stickThrottle = Math.max(0, stickThrottle - dt * 0.65);
-    }
     return {
       pitch: manual ? ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)) : 0,
       yaw: manual ? ((keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0)) : 0,
       roll: manual ? ((keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0)) : 0,
       throttle: stickThrottle,
-      tvc: !!(el.tvc && el.tvc.checked),
-      fins: !!(el.fins && el.fins.checked),
+      tvc: !!(manual && el.tvc && el.tvc.checked),
+      fins: !!(manual && el.fins && el.fins.checked),
       manual: manual
     };
   }
@@ -777,6 +849,11 @@ var Ogive = Ogive || {};
   }
 
   function loadBuffer(buffer, name) {
+    var ready = Ogive.motorCatalogReady || Promise.resolve();
+    ready.then(function () { openBuffer(buffer, name); });
+  }
+
+  function openBuffer(buffer, name) {
     status("Reading " + name);
     playing = false;
     fileBuffer = buffer.slice(0);
@@ -800,46 +877,60 @@ var Ogive = Ogive || {};
     });
   }
 
+  /* The playhead is on a finished flight. A live Ogive run that is still
+     integrating sits on its own tip the whole time, and that is not the end. */
+  function playbackEnded() {
+    if (!flight || flight.flightTime <= 0.05) return false;
+    if (live && ogiveEngine() && !live.done()) return false;
+    return playTime >= flight.flightTime - 0.05;
+  }
+
+  function resetFlight() {
+    playing = false;
+    if (live && ogiveEngine() && !live.done()) {
+      live.reset();
+      flight = live.flight;
+    }
+    playTime = 0;
+    renderFlight();
+    drawChart();
+    restartTrace();
+  }
+
   function togglePlay() {
-    if (!rocket) return;
-    if (ogiveEngine()) {
-      if (!flight) return;
-      if (!live) beginLive();
-      if (live.done() && playTime >= flight.flightTime - 0.05) {
-        live.reset();
-        playTime = 0;
-      }
-      playing = !playing;
-      el.play.textContent = playing ? "Pause" : "Play";
-      if (playing) {
-        playTime = flight.flightTime;
-        lastTick = performance.now();
-        requestAnimationFrame(tick);
-      } else {
-        restartTrace();
-      }
+    if (!rocket || !flight) return;
+    /* Landed or timed out: watch the finished flight again from the pad.
+       Stepping a landed Ogive integrator would return immediately. */
+    if (!playing && playbackEnded()) {
+      playTime = 0;
+      playing = true;
+      lastTick = performance.now();
+      requestAnimationFrame(tick);
       renderFlight();
       drawChart();
       return;
     }
-    if (!flight) return;
-    if (playTime >= flight.flightTime - 0.02) playTime = 0;
+    if (ogiveEngine() && !live) beginLive();
+    var liveRunning = !!(ogiveEngine() && live && !live.done());
     playing = !playing;
-    el.play.textContent = playing ? "Pause" : "Play";
     if (playing) {
+      if (liveRunning) playTime = flight.flightTime;
       lastTick = performance.now();
       requestAnimationFrame(tick);
     } else {
       restartTrace();
     }
+    renderFlight();
+    drawChart();
   }
 
   function tick(now) {
     if (!playing || !flight) return;
     var dt = Math.min(0.05, (now - lastTick) / 1000);
     lastTick = now;
-    if (live && ogiveEngine()) {
-      live.step(dt * parseFloat(el.rate.value || "1"), stickNow(dt));
+    var liveRunning = !!(live && ogiveEngine() && !live.done());
+    if (liveRunning) {
+      live.step(dt * parseFloat(el.rate.value || "1"), stickNow());
       playTime = flight.flightTime;
       if (live.done()) playing = false;
     } else {
@@ -967,6 +1058,7 @@ var Ogive = Ogive || {};
     buildTree();
   });
   el.play.addEventListener("click", togglePlay);
+  if (el.reset) el.reset.addEventListener("click", resetFlight);
   el.scrub.addEventListener("input", function () {
     playing = false;
     playTime = parseFloat(el.scrub.value) || 0;
@@ -1041,7 +1133,8 @@ var Ogive = Ogive || {};
   }, { passive: false });
 
   document.addEventListener("keydown", function (e) {
-    if (e.target && e.target.matches && e.target.matches("input, select, textarea")) return;
+    var onField = e.target && e.target.matches && e.target.matches("input, select, textarea");
+    if (onField) return;
     keys[e.code] = true;
     if (e.code === "Space") {
       e.preventDefault();

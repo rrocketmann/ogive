@@ -425,7 +425,7 @@ var Ogive = Ogive || {};
     function resolve(spec) {
       var motor = null;
       if (spec.digest && byDigest[spec.digest]) motor = cloneMotor(byDigest[spec.digest]);
-      if (!motor) motor = Ogive.lookupBuiltin(spec.designation);
+      if (!motor) motor = Ogive.lookupBuiltin(spec.designation, spec);
       if (!motor) {
         motor = Ogive.genericMotor(spec.designation, spec.diameter, spec.length);
         rocket.warnings.push("No thrust curve for " + (spec.designation || "motor") + ". Using a generic class estimate.");
@@ -606,11 +606,17 @@ var Ogive = Ogive || {};
       var kids = [];
       var inner = Ogive.child(node, "subcomponents");
       if (inner) kids = inner.children.map(parseComponent);
+      var sepRaw = (Ogive.text(node, "separationevent") || "ejection").toLowerCase().replace(/[_\s-]/g, "");
       var stage = {
         kind: "stage",
         name: Ogive.text(node, "name") || "Stage",
         id: Ogive.text(node, "id") || "",
-        kids: kids
+        kids: kids,
+        /* OpenRocket's default is ejection of this stage, not burnout.
+           The sustainer (file order 0) never carries a separation. */
+        separation: sepRaw || "ejection",
+        separationDelay: num(node, "separationdelay", 0),
+        separationAltitude: num(node, "separationaltitude", 200)
       };
       kids.forEach(function (kid) { kid.parent = stage; });
       return stage;

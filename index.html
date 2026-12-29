@@ -10,7 +10,8 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "./vendor/three.module.js"
+      "three": "./vendor/three.module.js",
+      "@mkkellogg/gaussian-splats-3d": "./vendor/gaussian-splats-3d/build/gaussian-splats-3d.module.js"
     }
   }
   </script>
@@ -20,12 +21,20 @@
     <span class="brand">Ogive</span>
     <label>Engine
       <select id="engine">
-        <option value="openrocket" selected>OpenRocket</option>
-        <option value="ogive">Ogive</option>
+        <option value="openrocket">OpenRocket</option>
+        <option value="ogive" selected>Ogive</option>
       </select>
     </label>
     <label>Simulation
       <select id="sim"></select>
+    </label>
+    <label>Site
+      <select id="site">
+        <option value="mojave" selected>Mojave</option>
+        <option value="brigantino">Brigantino</option>
+        <option value="snow">Snow Ranch</option>
+        <option value="strelka">Strelka</option>
+      </select>
     </label>
     <span id="status" class="status"></span>
     <span class="spacer"></span>
@@ -72,16 +81,17 @@
         </label>
       </div>
       <div class="checks" id="control-checks" hidden>
-        <label><input id="tvc" type="checkbox"> Thrust vector control</label>
-        <label><input id="fins" type="checkbox"> Fin angle control</label>
+        <label><input id="tvc" type="checkbox" disabled> Thrust vector control</label>
+        <label><input id="fins" type="checkbox" disabled> Fin angle control</label>
         <label><input id="manual" type="checkbox"> Manual</label>
       </div>
       <div class="readout" id="readout"></div>
       <div class="transport">
         <button id="play" type="button">Play</button>
+        <button id="reset" type="button">Reset</button>
         <select id="rate">
-          <option value="1">1×</option>
-          <option value="4" selected>4×</option>
+          <option value="1" selected>1×</option>
+          <option value="4">4×</option>
           <option value="16">16×</option>
         </select>
         <input id="scrub" type="range" min="0" max="1" step="0.001" value="0">

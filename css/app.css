@@ -205,6 +205,8 @@ button.on { background: var(--select); border-color: var(--select); color: #fff;
 .checks[hidden] { display: none; }
 .checks label { display: flex; align-items: center; gap: 6px; }
 .checks input { accent-color: var(--select); }
+.checks label:has(input:disabled) { color: #9a9a9a; }
+.checks input:disabled { accent-color: #b0b0b0; }
 
 .readout {
   display: grid;
@@ -222,7 +224,7 @@ button.on { background: var(--select); border-color: var(--select); color: #fff;
 
 .transport { display: flex; align-items: center; gap: 6px; }
 #scrub { flex: 1; accent-color: var(--select); }
-#play { min-width: 4.2rem; }
+#play, #reset { min-width: 4.2rem; }
 
 #chart {
   width: 100%;
