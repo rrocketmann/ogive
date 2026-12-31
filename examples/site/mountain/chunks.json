@@ -1,0 +1,44 @@
+{
+  "half": 7200.0,
+  "cell": 8.0,
+  "photo": 4096,
+  "credit": "USGS 3DEP, USDA NAIP",
+  "chunks": [
+    {
+      "bin": "c0_0.bin",
+      "color": "c0_0.jpg"
+    },
+    {
+      "bin": "c1_0.bin",
+      "color": "c1_0.jpg"
+    },
+    {
+      "bin": "c2_0.bin",
+      "color": "c2_0.jpg"
+    },
+    {
+      "bin": "c0_1.bin",
+      "color": "c0_1.jpg"
+    },
+    {
+      "bin": "c1_1.bin",
+      "color": "c1_1.jpg"
+    },
+    {
+      "bin": "c2_1.bin",
+      "color": "c2_1.jpg"
+    },
+    {
+      "bin": "c0_2.bin",
+      "color": "c0_2.jpg"
+    },
+    {
+      "bin": "c1_2.bin",
+      "color": "c1_2.jpg"
+    },
+    {
+      "bin": "c2_2.bin",
+      "color": "c2_2.jpg"
+    }
+  ]
+}
